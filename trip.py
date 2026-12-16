@@ -1233,6 +1233,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         if (typeof Notification !== "undefined" && Notification.permission === "granted") {
           new Notification(`Upcoming: ${activity.title}`, { body });
         }
+        return;
       }
     };
     const startActivityReminders = () => {
