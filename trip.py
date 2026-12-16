@@ -1,8 +1,11 @@
 from contextlib import closing
 from datetime import date
+from email.message import Message
+from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hashlib
 import hmac
+from io import BytesIO
 import json
 import math
 import os
@@ -1799,6 +1802,76 @@ class TripPlannerHandler(BaseHTTPRequestHandler):
 
     def log_message(self, format_string, *args):
         print("%s - request" % self.address_string())
+
+
+class WSGITripPlannerHandler(TripPlannerHandler):
+    def __init__(self, environ):
+        self.command = environ.get("REQUEST_METHOD", "GET").upper()
+        self.path = environ.get("PATH_INFO", "/")
+        query = environ.get("QUERY_STRING", "")
+        if query:
+            self.path += "?" + query
+        self.rfile = environ["wsgi.input"]
+        self.wfile = BytesIO()
+        self.client_address = (environ.get("REMOTE_ADDR", ""), 0)
+        self.headers = Message()
+        self.response_status = HTTPStatus.OK
+        self.response_headers = []
+        for key, value in environ.items():
+            if key.startswith("HTTP_"):
+                self.headers[key[5:].replace("_", "-")] = value
+        for key in ("CONTENT_TYPE", "CONTENT_LENGTH"):
+            if key in environ:
+                self.headers[key.replace("_", "-")] = environ[key]
+        if not self.headers.get("Host"):
+            self.headers["Host"] = environ.get("SERVER_NAME", "")
+        if not self.headers.get("X-Forwarded-Proto"):
+            self.headers["X-Forwarded-Proto"] = environ.get("wsgi.url_scheme", "http")
+
+    def send_response(self, code, message=None, explain=None):
+        self.response_status = code
+
+    def send_header(self, keyword, value):
+        self.response_headers.append((keyword, value))
+
+    def end_headers(self):
+        pass
+
+
+_WSGI_DATABASE_INITIALIZED = False
+_WSGI_DATABASE_LOCK = threading.Lock()
+
+
+def application(environ, start_response):
+    global _WSGI_DATABASE_INITIALIZED
+    if not _WSGI_DATABASE_INITIALIZED:
+        with _WSGI_DATABASE_LOCK:
+            if not _WSGI_DATABASE_INITIALIZED:
+                initialize_database()
+                _WSGI_DATABASE_INITIALIZED = True
+
+    handler = WSGITripPlannerHandler(environ)
+    method = handler.command
+    if method == "HEAD":
+        handler.do_GET()
+        body = b""
+    elif method in ("GET", "POST", "PUT"):
+        getattr(handler, "do_" + method)()
+        body = handler.wfile.getvalue()
+    else:
+        handler._send_json(
+            HTTPStatus.METHOD_NOT_ALLOWED,
+            {"error": "Method not allowed."},
+            [("Allow", "GET, HEAD, POST, PUT")],
+        )
+        body = handler.wfile.getvalue()
+
+    status = HTTPStatus(handler.response_status)
+    start_response(
+        "%d %s" % (status.value, status.phrase),
+        handler.response_headers,
+    )
+    return [body]
 
 
 def find_chrome():
