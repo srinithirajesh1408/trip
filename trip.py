@@ -1142,7 +1142,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
     };
     const renderPlaceLinks = (activity, destination) => {
       if (activity.time === "Flexible" || activity.kind === "Rest" || activity.kind === "Transport") return "";
-      const query = encodeURIComponent([activity.title, activity.place, destination].filter(Boolean).join(" "));
+      const location = String(activity.place || "").split(" · ")[0];
+      const query = encodeURIComponent([activity.title, location, destination].filter(Boolean).join(" "));
       const photoUrl = `https://www.google.com/search?tbm=isch&q=${query}`;
       const mapUrl = `https://www.google.com/maps/search/?api=1&query=${query}`;
       return `<div class="activity-links"><a href="${safe(photoUrl)}" target="_blank" rel="noopener noreferrer" title="Search Google Images for ${safe(activity.title)}">View photos ↗</a><a href="${safe(mapUrl)}" target="_blank" rel="noopener noreferrer" title="Find ${safe(activity.title)} on Google Maps">Map ↗</a></div>`;
