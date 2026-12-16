@@ -25,6 +25,9 @@ During a trip, Wayfarer reminds you 10 minutes before timed itinerary activities
 with an in-app alert and optional browser notification. Keep the planner open;
 reminders use your device's local timezone, and browser alerts require
 notification permission.
+Suggested stops include links to Google Images and Maps so travelers can preview
+places and find them. These links open in a new tab and send only the selected
+place name and destination as the search query when clicked.
 
 ## Free public hosting
 

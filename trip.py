@@ -107,6 +107,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
     .plan-day { padding-left: 10px; border-left: 2px solid #dfe9df; }
     .plan-day strong { display: block; margin-bottom: 4px; font-size: 10px; }
     .plan-day span { display: block; color: var(--muted); font-size: 10px; line-height: 1.5; }
+    .plan-place { display: grid; gap: 2px; margin-bottom: 7px; }
+    .plan-place .plan-place-title { color: #536158; font-weight: 600; }
     .plan-warning { padding: 10px 12px; margin: 15px 0 0 !important; border-radius: 8px; color: #76664d !important; background: #faf6ef; font-size: 10px !important; }
     .app { display: flex; min-height: 100vh; }
     .sidebar { width: 238px; flex: 0 0 238px; padding: 28px 17px 20px; background: #fff; border-right: 1px solid #eef0ec; display: flex; flex-direction: column; }
@@ -200,7 +202,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
     .activity-marker::before { width: 7px; height: 7px; margin-top: 4px; content: ""; border: 2px solid #8da996; border-radius: 50%; background: white; z-index: 1; }
     .activity:not(:last-child) .activity-marker::after { position: absolute; top: 13px; bottom: -3px; width: 1px; content: ""; background: #e7ece7; }
     .activity-info strong { display: block; margin-bottom: 4px; font-size: 11px; font-weight: 600; }
-    .activity-info span { color: var(--muted); font-size: 10px; }
+    .activity-info > span { color: var(--muted); font-size: 10px; }
+    .activity-links { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 5px; }
+    .activity-links a { color: var(--green); font-size: 10px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
     .activity-kind { padding: 4px 7px; border-radius: 5px; color: #6e8976; background: #f0f5ef; font-size: 9px; }
     .journey { display: grid; gap: 0; }
     .journey-row { display: grid; grid-template-columns: 22px 1fr; gap: 11px; }
@@ -423,7 +427,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <h1>Choose your travel rhythm</h1>
         <p>Both drafts include suggested places and start times. Pick one to create your private itinerary; you can adjust it later.</p>
         <div class="plan-cards" id="plan-options"></div>
-        <p class="plan-warning">Named attractions are curated for supported destinations; other destinations get general ideas. Start times are suggestions, not live opening-hour data. Confirm locations, travel times, prices, and availability with providers.</p>
+        <p class="plan-warning">Named attractions are curated for supported destinations; other destinations get general ideas. Start times are suggestions, not live opening-hour data. Confirm locations, travel times, prices, and availability with providers. Photo and map links open Google in a new tab and include only the selected place and destination in the search.</p>
         <button class="auth-switch" id="back-to-setup" type="button">← Edit trip details</button>
       </section>
     </div>
@@ -1136,16 +1140,27 @@ HTML_PAGE = r"""<!DOCTYPE html>
         }
       };
     };
+    const renderPlaceLinks = (activity, destination) => {
+      if (activity.time === "Flexible" || activity.kind === "Rest" || activity.kind === "Transport") return "";
+      const query = encodeURIComponent([activity.title, activity.place, destination].filter(Boolean).join(" "));
+      const photoUrl = `https://www.google.com/search?tbm=isch&q=${query}`;
+      const mapUrl = `https://www.google.com/maps/search/?api=1&query=${query}`;
+      return `<div class="activity-links"><a href="${safe(photoUrl)}" target="_blank" rel="noopener noreferrer" title="Search Google Images for ${safe(activity.title)}">View photos ↗</a><a href="${safe(mapUrl)}" target="_blank" rel="noopener noreferrer" title="Find ${safe(activity.title)} on Google Maps">Map ↗</a></div>`;
+    };
     const renderPlanOptions = (plans) => {
       $("#plan-options").innerHTML = plans.map((plan) => {
         const days = [];
         for (let index = 0; index < plan.trip.days; index += 1) {
           if (index >= 5) break;
           const date = addDaysToIso(plan.trip.start, index);
-          const items = plan.activities.filter((item) => item.date === date).map((item) => (
-            item.time === "Flexible" ? item.title : `${item.time} ${item.title}`
-          ));
-          days.push(`<div class="plan-day"><strong>Day ${index + 1} · ${safe(formatDate(date))}</strong><span>${items.map(safe).join(" · ")}</span></div>`);
+          const items = plan.activities.filter((item) => item.date === date).map((item) => {
+            const title = item.time === "Flexible" ? item.title : `${item.time} · ${item.title}`;
+            const place = item.kind === "Rest" || item.kind === "Transport"
+              ? ""
+              : `<span>${safe(item.place)}</span>${renderPlaceLinks(item, plan.trip.destination)}`;
+            return `<div class="plan-place"><span class="plan-place-title">${safe(title)}</span>${place}</div>`;
+          });
+          days.push(`<div class="plan-day"><strong>Day ${index + 1} · ${safe(formatDate(date))}</strong>${items.join("")}</div>`);
         }
         if (plan.trip.days > 5) days.push(`<div class="plan-day"><span>Plus ${plan.trip.days - 5} more days in your saved itinerary.</span></div>`);
         return `<article class="plan-card"><h2>${safe(plan.title)}</h2><p>${safe(plan.summary)}</p><div class="plan-meta"><strong>${safe(money(plan.trip.budget, plan.trip.currency))}</strong> target total · ${plan.trip.travelers} traveler${plan.trip.travelers === 1 ? "" : "s"}<br>${safe(plan.trip.transportation)} · ${safe(plan.trip.hotelPreference)}<br>${safe(plan.trip.foodPreference)} · ${safe(durationLabel(plan.trip.days))}</div><div class="plan-days">${days.join("")}</div><button class="button button-primary" type="button" data-choose-plan="${safe(plan.id)}">Choose this outline</button></article>`;
@@ -1290,7 +1305,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       const date = list[0].date;
       $("#overview-itinerary").innerHTML = `
         <div class="day-heading"><span class="day-num">${safe(formatDate(date, { day: "numeric" }))}</span><div class="day-copy"><strong>${safe(formatDate(date, { weekday: "long", month: "long", day: "numeric" }))}</strong><span>A lovely day in ${safe(data.trip.destination.split(",")[0])}</span></div></div>
-        <div class="activity-list">${list.map((item) => `<div class="activity"><span class="activity-time">${safe(item.time)}</span><span class="activity-marker"></span><div class="activity-info"><strong>${safe(item.title)}</strong><span>${safe(item.place)}</span></div><span class="activity-kind">${safe(item.kind)}</span></div>`).join("")}</div>`;
+        <div class="activity-list">${list.map((item) => `<div class="activity"><span class="activity-time">${safe(item.time)}</span><span class="activity-marker"></span><div class="activity-info"><strong>${safe(item.title)}</strong><span>${safe(item.place)}</span>${renderPlaceLinks(item, data.trip.destination)}</div><span class="activity-kind">${safe(item.kind)}</span></div>`).join("")}</div>`;
     };
     const renderPackingPreview = () => {
       const checked = data.packing.filter((item) => item.done).length;
@@ -1338,7 +1353,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       $("#itinerary-day-title").textContent = formatDate(selectedDay, { weekday: "long", month: "long", day: "numeric" });
       $("#itinerary-day-subtitle").textContent = `Day ${Math.max(1, days.indexOf(selectedDay) + 1)} of ${tripLength()}`;
       const activities = data.activities.map((item, index) => ({ ...item, index })).filter((item) => item.date === selectedDay).sort(compareActivityTime);
-      $("#day-activities").innerHTML = activities.length ? `<div class="activity-list">${activities.map((item) => `<div class="activity"><span class="activity-time">${safe(item.time)}</span><span class="activity-marker"></span><div class="activity-info"><strong>${safe(item.title)}</strong><span>${safe(item.place)}</span></div><span class="activity-kind">${safe(item.kind)}</span><button class="text-link" type="button" data-remove-activity="${item.index}">Remove</button></div>`).join("")}</div>` : '<div class="empty-state">Nothing planned yet. Keep the day open or add a new activity.</div>';
+      $("#day-activities").innerHTML = activities.length ? `<div class="activity-list">${activities.map((item) => `<div class="activity"><span class="activity-time">${safe(item.time)}</span><span class="activity-marker"></span><div class="activity-info"><strong>${safe(item.title)}</strong><span>${safe(item.place)}</span>${renderPlaceLinks(item, data.trip.destination)}</div><span class="activity-kind">${safe(item.kind)}</span><button class="text-link" type="button" data-remove-activity="${item.index}">Remove</button></div>`).join("")}</div>` : '<div class="empty-state">Nothing planned yet. Keep the day open or add a new activity.</div>';
       renderJourney($("#journey-detail"));
     };
     const renderPacking = () => {
