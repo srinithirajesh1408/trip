@@ -109,6 +109,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     .plan-day span { display: block; color: var(--muted); font-size: 10px; line-height: 1.5; }
     .plan-place { display: grid; gap: 2px; margin-bottom: 7px; }
     .plan-place .plan-place-title { color: #536158; font-weight: 600; }
+    .plan-place-label { color: var(--green) !important; font-size: 8px !important; font-weight: 700; letter-spacing: .08em; }
     .plan-warning { padding: 10px 12px; margin: 15px 0 0 !important; border-radius: 8px; color: #76664d !important; background: #faf6ef; font-size: 10px !important; }
     .app { display: flex; min-height: 100vh; }
     .sidebar { width: 238px; flex: 0 0 238px; padding: 28px 17px 20px; background: #fff; border-right: 1px solid #eef0ec; display: flex; flex-direction: column; }
@@ -201,6 +202,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     .activity-marker { position: relative; height: 100%; display: flex; justify-content: center; }
     .activity-marker::before { width: 7px; height: 7px; margin-top: 4px; content: ""; border: 2px solid #8da996; border-radius: 50%; background: white; z-index: 1; }
     .activity:not(:last-child) .activity-marker::after { position: absolute; top: 13px; bottom: -3px; width: 1px; content: ""; background: #e7ece7; }
+    .activity-info > .activity-place-label { display: block; margin-bottom: 3px; color: var(--green); font-size: 8px; font-weight: 700; letter-spacing: .08em; }
     .activity-info strong { display: block; margin-bottom: 4px; font-size: 11px; font-weight: 600; }
     .activity-info > span { color: var(--muted); font-size: 10px; }
     .activity-links { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 5px; }
@@ -1148,6 +1150,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
       const mapUrl = `https://www.google.com/maps/search/?api=1&query=${query}`;
       return `<div class="activity-links"><a href="${safe(photoUrl)}" target="_blank" rel="noopener noreferrer" title="Search Google Images for ${safe(activity.title)}">View photos ↗</a><a href="${safe(mapUrl)}" target="_blank" rel="noopener noreferrer" title="Find ${safe(activity.title)} on Google Maps">Map ↗</a></div>`;
     };
+    const renderPlaceLabel = (activity, className = "activity-place-label") => activity.time !== "Flexible" && activity.kind !== "Rest" && activity.kind !== "Transport"
+      ? `<span class="${className}">PLACE TO VISIT</span>`
+      : "";
     const renderPlanOptions = (plans) => {
       $("#plan-options").innerHTML = plans.map((plan) => {
         const days = [];
@@ -1159,7 +1164,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
             const place = item.kind === "Rest" || item.kind === "Transport"
               ? ""
               : `<span>${safe(item.place)}</span>${renderPlaceLinks(item, plan.trip.destination)}`;
-            return `<div class="plan-place"><span class="plan-place-title">${safe(title)}</span>${place}</div>`;
+            const label = renderPlaceLabel(item, "plan-place-label");
+            return `<div class="plan-place">${label}<span class="plan-place-title">${safe(title)}</span>${place}</div>`;
           });
           days.push(`<div class="plan-day"><strong>Day ${index + 1} · ${safe(formatDate(date))}</strong>${items.join("")}</div>`);
         }
@@ -1306,7 +1312,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       const date = list[0].date;
       $("#overview-itinerary").innerHTML = `
         <div class="day-heading"><span class="day-num">${safe(formatDate(date, { day: "numeric" }))}</span><div class="day-copy"><strong>${safe(formatDate(date, { weekday: "long", month: "long", day: "numeric" }))}</strong><span>A lovely day in ${safe(data.trip.destination.split(",")[0])}</span></div></div>
-        <div class="activity-list">${list.map((item) => `<div class="activity"><span class="activity-time">${safe(item.time)}</span><span class="activity-marker"></span><div class="activity-info"><strong>${safe(item.title)}</strong><span>${safe(item.place)}</span>${renderPlaceLinks(item, data.trip.destination)}</div><span class="activity-kind">${safe(item.kind)}</span></div>`).join("")}</div>`;
+        <div class="activity-list">${list.map((item) => `<div class="activity"><span class="activity-time">${safe(item.time)}</span><span class="activity-marker"></span><div class="activity-info">${renderPlaceLabel(item)}<strong>${safe(item.title)}</strong><span>${safe(item.place)}</span>${renderPlaceLinks(item, data.trip.destination)}</div><span class="activity-kind">${safe(item.kind)}</span></div>`).join("")}</div>`;
     };
     const renderPackingPreview = () => {
       const checked = data.packing.filter((item) => item.done).length;
@@ -1354,7 +1360,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       $("#itinerary-day-title").textContent = formatDate(selectedDay, { weekday: "long", month: "long", day: "numeric" });
       $("#itinerary-day-subtitle").textContent = `Day ${Math.max(1, days.indexOf(selectedDay) + 1)} of ${tripLength()}`;
       const activities = data.activities.map((item, index) => ({ ...item, index })).filter((item) => item.date === selectedDay).sort(compareActivityTime);
-      $("#day-activities").innerHTML = activities.length ? `<div class="activity-list">${activities.map((item) => `<div class="activity"><span class="activity-time">${safe(item.time)}</span><span class="activity-marker"></span><div class="activity-info"><strong>${safe(item.title)}</strong><span>${safe(item.place)}</span>${renderPlaceLinks(item, data.trip.destination)}</div><span class="activity-kind">${safe(item.kind)}</span><button class="text-link" type="button" data-remove-activity="${item.index}">Remove</button></div>`).join("")}</div>` : '<div class="empty-state">Nothing planned yet. Keep the day open or add a new activity.</div>';
+      $("#day-activities").innerHTML = activities.length ? `<div class="activity-list">${activities.map((item) => `<div class="activity"><span class="activity-time">${safe(item.time)}</span><span class="activity-marker"></span><div class="activity-info">${renderPlaceLabel(item)}<strong>${safe(item.title)}</strong><span>${safe(item.place)}</span>${renderPlaceLinks(item, data.trip.destination)}</div><span class="activity-kind">${safe(item.kind)}</span><button class="text-link" type="button" data-remove-activity="${item.index}">Remove</button></div>`).join("")}</div>` : '<div class="empty-state">Nothing planned yet. Keep the day open or add a new activity.</div>';
       renderJourney($("#journey-detail"));
     };
     const renderPacking = () => {
@@ -1582,7 +1588,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     };
     const openActivityEditor = () => {
       openModal("Add an activity", `<form id="activity-form">
-        <div class="form-field"><label class="form-label" for="activity-title">What are you doing?</label><input class="form-control" id="activity-title" name="title" maxlength="300" placeholder="A place, a meal, a little adventure…" required></div>
+        <div class="form-field"><label class="form-label" for="activity-title">Place or activity name</label><input class="form-control" id="activity-title" name="title" maxlength="300" placeholder="e.g., Eiffel Tower or a local café" required></div>
         <div class="form-field"><label class="form-label" for="place">Where?</label><input class="form-control" id="place" name="place" maxlength="300" placeholder="Add a location or a note"></div>
         <div class="form-grid"><div class="form-field"><label class="form-label" for="activity-date">Date</label><select class="form-control" id="activity-date" name="date">${tripDays().map((date, index) => `<option value="${safe(date)}" ${date === selectedDay ? "selected" : ""}>Day ${index + 1} · ${safe(formatDate(date))}</option>`).join("")}</select></div><div class="form-field"><label class="form-label" for="time">Time</label><input class="form-control" id="time" name="time" type="time" value="10:00" required></div></div>
         <div class="form-field"><label class="form-label" for="kind">Type</label><select class="form-control" id="kind" name="kind"><option>Explore</option><option>Food</option><option>Culture</option><option>Transport</option><option>Stay</option></select></div>

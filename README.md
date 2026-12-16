@@ -26,8 +26,10 @@ with an in-app alert and optional browser notification. Keep the planner open;
 reminders use your device's local timezone, and browser alerts require
 notification permission.
 Suggested stops include links to Google Images and Maps so travelers can preview
-places and find them. These links open in a new tab and send only the selected
-place name and destination as the search query when clicked.
+places and find them. Itinerary stops are clearly labeled with the place name;
+when adding an activity, enter its place or activity name. These links open in a
+new tab and send only the selected place name and destination as the search
+query when clicked.
 
 ## Free public hosting
 
