@@ -1,0 +1,1846 @@
+from contextlib import closing
+from datetime import date
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hashlib
+import hmac
+import json
+import math
+import os
+import re
+import secrets
+import shutil
+import sqlite3
+import subprocess
+import threading
+import time
+from urllib.parse import urlsplit
+
+
+HTML_PAGE = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f4">
+  <title>Wayfarer — Your trip, beautifully together</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #202c29;
+      --muted: #818b85;
+      --line: #e9ece8;
+      --paper: #ffffff;
+      --canvas: #f6f7f4;
+      --green: #2f6654;
+      --green-dark: #244e40;
+      --mint: #eaf2eb;
+      --orange: #e3a168;
+      --shadow: 0 12px 35px rgba(39, 62, 50, .055);
+      --hero-shade: rgba(250,248,243,.82);
+      --hero-mid: rgba(250,246,238,.50);
+      --hero-base: #ebe8dc;
+      --hero-far: #d7e5df;
+      --hero-text: #3e4c44;
+      --hero-muted: rgba(55,69,61,.78);
+      --wonder-fill: rgba(119,132,112,.40);
+      --wonder-stroke: rgba(255,255,255,.82);
+      --wonder-caption: rgba(54,66,59,.65);
+    }
+    body[data-place-theme="great-wall"] { --green:#a36f69; --green-dark:#79514d; --mint:#f4e8e4; --hero-shade:rgba(251,241,237,.82); --hero-mid:rgba(248,226,217,.46); --hero-base:#f2dcd3; --hero-far:#ead5ce; --wonder-fill:rgba(178,117,101,.44); }
+    body[data-place-theme="petra"] { --green:#a56f69; --green-dark:#76504b; --mint:#f4e9e6; --hero-shade:rgba(251,241,237,.82); --hero-mid:rgba(249,225,216,.46); --hero-base:#f2d8cf; --hero-far:#e6c6bd; --wonder-fill:rgba(179,112,96,.46); }
+    body[data-place-theme="colosseum"] { --green:#a37463; --green-dark:#765346; --mint:#f4ece6; --hero-shade:rgba(250,243,235,.82); --hero-mid:rgba(248,231,217,.46); --hero-base:#f1dfd1; --hero-far:#e6d1c3; --wonder-fill:rgba(166,116,91,.45); }
+    body[data-place-theme="chichen-itza"] { --green:#66836a; --green-dark:#48634d; --mint:#eaf1e7; --hero-shade:rgba(246,249,239,.82); --hero-mid:rgba(226,240,218,.46); --hero-base:#e4eedc; --hero-far:#d1e4d1; --wonder-fill:rgba(104,143,97,.43); }
+    body[data-place-theme="machu-picchu"] { --green:#648171; --green-dark:#466052; --mint:#eaf1eb; --hero-shade:rgba(244,249,243,.82); --hero-mid:rgba(224,239,226,.46); --hero-base:#dcebe0; --hero-far:#c9dfd4; --wonder-fill:rgba(89,132,105,.43); }
+    body[data-place-theme="taj-mahal"] { --green:#9a7954; --green-dark:#72583d; --mint:#f3ede1; --hero-shade:rgba(251,247,237,.84); --hero-mid:rgba(248,235,211,.48); --hero-base:#f5ead4; --hero-far:#e9ddc9; --wonder-fill:rgba(166,135,86,.46); }
+    body[data-place-theme="christ-redeemer"], body[data-place-theme="tropical"] { --green:#5d8290; --green-dark:#42616c; --mint:#e8f1f2; --hero-shade:rgba(241,249,249,.83); --hero-mid:rgba(218,240,240,.48); --hero-base:#dceef0; --hero-far:#cce5e5; --wonder-fill:rgba(80,139,145,.42); }
+    body[data-place-theme="japan"] { --green:#a66e75; --green-dark:#794d54; --mint:#f4e9eb; --hero-shade:rgba(251,244,246,.83); --hero-mid:rgba(247,227,233,.48); --hero-base:#f6e5e8; --hero-far:#ead5df; --wonder-fill:rgba(172,113,130,.43); }
+    body[data-place-theme="europe"] { --green:#647896; --green-dark:#485970; --mint:#eaf0f5; --hero-shade:rgba(245,248,251,.83); --hero-mid:rgba(226,235,246,.48); --hero-base:#e4eaf3; --hero-far:#d3ddea; --wonder-fill:rgba(102,127,158,.43); }
+    body[data-place-theme="alpine"] { --green:#66808e; --green-dark:#485d68; --mint:#e9f0f2; --hero-shade:rgba(244,249,251,.84); --hero-mid:rgba(223,237,244,.48); --hero-base:#e0ebf1; --hero-far:#cfdee8; --wonder-fill:rgba(103,139,157,.44); }
+    body[data-place-theme="desert"] { --green:#a17b4c; --green-dark:#735a39; --mint:#f4eddf; --hero-shade:rgba(251,247,237,.84); --hero-mid:rgba(249,235,208,.48); --hero-base:#f5ead5; --hero-far:#ead9bd; --wonder-fill:rgba(175,133,75,.46); }
+    body[data-place-theme="savanna"] { --green:#8a8051; --green-dark:#675f3d; --mint:#f1efdf; --hero-shade:rgba(250,249,237,.83); --hero-mid:rgba(240,235,207,.48); --hero-base:#f0ebd5; --hero-far:#e4dfc4; --wonder-fill:rgba(154,142,83,.44); }
+    body[data-place-theme="forest"] { --green:#5f806b; --green-dark:#435d4d; --mint:#e9f1e9; --hero-shade:rgba(244,249,242,.83); --hero-mid:rgba(224,238,220,.48); --hero-base:#e1eddc; --hero-far:#ccdfce; --wonder-fill:rgba(88,132,94,.44); }
+    body[data-place-theme="americas"] { --green:#66818a; --green-dark:#485e64; --mint:#eaf0f1; --hero-shade:rgba(245,249,249,.83); --hero-mid:rgba(224,237,239,.48); --hero-base:#e2edef; --hero-far:#d0e0e2; --wonder-fill:rgba(97,133,140,.43); }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--canvas); color: var(--ink); font-family: "DM Sans", sans-serif; font-size: 14px; }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    :focus-visible { outline: 3px solid rgba(47,102,84,.55); outline-offset: 2px; }
+    .auth-screen { min-height: 100vh; display: none; place-items: center; padding: 22px; background: radial-gradient(ellipse at 70% 8%, #e8efe7 0, transparent 38%), var(--canvas); }
+    body.auth-mode .auth-screen { display: grid; }
+    body.auth-mode .app { display: none; }
+    .auth-card { width: min(100%, 410px); padding: 30px; border: 1px solid #edf0ec; border-radius: 17px; background: white; box-shadow: var(--shadow); }
+    .auth-card .brand { margin: 0 0 27px; padding: 0; }
+    .auth-card h1 { font-size: 25px; }
+    .auth-card > p { margin: 0 0 22px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+    .auth-card .form-field { margin-bottom: 14px; }
+    .auth-error { margin: 0 0 12px; color: #a63d30; font-size: 11px; }
+    .auth-switch { padding: 8px 0; border: 0; color: var(--green); background: transparent; font-size: 11px; font-weight: 700; }
+    .auth-footnote { margin: 16px 0 0 !important; color: #8a948c !important; font-size: 10px !important; }
+    .setup-screen { min-height: 100vh; display: none; justify-items: center; padding: 30px 18px 50px; background: radial-gradient(ellipse at 85% 0, #e8efe7 0, transparent 38%), var(--canvas); }
+    body.setup-mode .setup-screen { display: grid; }
+    body.setup-mode .auth-screen, body.setup-mode .app { display: none; }
+    .setup-shell { width: min(100%, 900px); }
+    .setup-brand { margin: 0 0 23px; }
+    .setup-panel { padding: clamp(20px, 4vw, 34px); border: 1px solid #edf0ec; border-radius: 16px; background: #fff; box-shadow: var(--shadow); }
+    .setup-panel h1 { font-size: clamp(23px, 3vw, 30px); }
+    .setup-panel > p { max-width: 620px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+    .setup-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
+    .setup-choice { min-width: 0; padding: 12px; margin: 0 0 13px; border: 1px solid #e8ece8; border-radius: 9px; }
+    .setup-choice legend { padding: 0 5px; color: #66726a; font-size: 10px; font-weight: 700; }
+    .setup-options { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+    .setup-option { display: inline-flex; align-items: center; gap: 6px; color: #58655c; font-size: 10px; }
+    .setup-option input { accent-color: var(--green); }
+    .setup-error { margin: 0 0 12px; color: #a63d30; font-size: 11px; }
+    .plan-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+    .plan-card { display: flex; flex-direction: column; padding: 19px; border: 1px solid #e5ebe5; border-radius: 12px; background: #fff; }
+    .plan-card h2 { margin: 0 0 6px; font: 700 16px "Manrope", sans-serif; }
+    .plan-card > p { margin: 0 0 12px; color: var(--muted); font-size: 11px; line-height: 1.55; }
+    .plan-meta { padding: 10px 0; margin-bottom: 10px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: #59665d; font-size: 10px; line-height: 1.8; }
+    .plan-days { flex: 1; display: grid; gap: 10px; margin-bottom: 16px; }
+    .plan-day { padding-left: 10px; border-left: 2px solid #dfe9df; }
+    .plan-day strong { display: block; margin-bottom: 4px; font-size: 10px; }
+    .plan-day span { display: block; color: var(--muted); font-size: 10px; line-height: 1.5; }
+    .plan-warning { padding: 10px 12px; margin: 15px 0 0 !important; border-radius: 8px; color: #76664d !important; background: #faf6ef; font-size: 10px !important; }
+    .app { display: flex; min-height: 100vh; }
+    .sidebar { width: 238px; flex: 0 0 238px; padding: 28px 17px 20px; background: #fff; border-right: 1px solid #eef0ec; display: flex; flex-direction: column; }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 0 11px; margin-bottom: 43px; font: 800 20px "Manrope", sans-serif; letter-spacing: -.8px; }
+    .brand-mark { width: 31px; height: 31px; display: grid; place-items: center; color: white; background: var(--green); border-radius: 10px; font-size: 18px; transform: rotate(-7deg); }
+    .nav-label { padding: 0 12px; margin: 0 0 10px; color: #a1a8a2; font-size: 10px; font-weight: 700; letter-spacing: 1.4px; }
+    .nav-list { display: grid; gap: 5px; }
+    .nav-item { width: 100%; padding: 11px 12px; display: flex; gap: 12px; align-items: center; color: #78817b; border: 0; border-radius: 9px; background: transparent; text-align: left; font-size: 13px; font-weight: 600; transition: background .18s, color .18s; }
+    .nav-item:hover { background: #f6f8f5; color: var(--ink); }
+    .nav-item.active { color: var(--green-dark); background: var(--mint); }
+    .nav-icon { width: 18px; text-align: center; font-size: 16px; }
+    .side-bottom { margin-top: auto; }
+    .help-card { margin: 0 2px 18px; padding: 17px 15px; border-radius: 13px; background: #f4f6f2; }
+    .help-card .help-icon { font-size: 20px; }
+    .help-card strong { display: block; margin: 10px 0 5px; font: 700 12px "Manrope", sans-serif; }
+    .help-card p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+    .profile { display: flex; align-items: center; gap: 10px; padding: 14px 9px 0; border-top: 1px solid var(--line); }
+    .avatar { width: 34px; height: 34px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 50%; color: #6a533b; background: #efddcb; font-size: 12px; font-weight: 700; }
+    .profile-copy { min-width: 0; flex: 1; }
+    .profile-copy strong { display: block; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+    .profile-copy span { color: var(--muted); font-size: 10px; }
+    .main { width: calc(100% - 238px); min-width: 0; max-width: 1550px; margin: 0 auto; padding: 29px clamp(22px, 4vw, 58px) 50px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 31px; }
+    .crumb { color: #8c958e; font-size: 11px; font-weight: 700; letter-spacing: .9px; }
+    .crumb span { color: #c1c7c1; padding: 0 8px; }
+    .top-actions { display: flex; align-items: center; gap: 12px; }
+    .today { color: #727d76; font-size: 12px; }
+    .icon-button { width: 35px; height: 35px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: #66736b; background: #fff; }
+    .icon-button:hover { color: var(--green); border-color: #c7d8cd; }
+    .mobile-brand { display: none; }
+    .page-heading { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 22px; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { margin-bottom: 5px; font: 700 clamp(23px, 2.7vw, 30px) "Manrope", sans-serif; letter-spacing: -1.1px; }
+    .subheading { margin: 0; color: var(--muted); font-size: 13px; }
+    .button { min-height: 39px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 15px; border: 1px solid transparent; border-radius: 8px; font-size: 12px; font-weight: 700; transition: transform .18s, background .18s; }
+    .button:hover { transform: translateY(-1px); }
+    .button-primary { color: white; background: var(--green); }
+    .button-primary:hover { background: var(--green-dark); }
+    .button-light { color: var(--ink); background: white; border-color: rgba(255,255,255,.55); }
+    .button-outline { color: var(--green); background: white; border-color: #dce5de; }
+    .button-small { min-height: 32px; padding: 0 11px; font-size: 11px; }
+    .hero { position: relative; overflow: hidden; min-height: 235px; display: flex; align-items: center; padding: 32px 38px; margin-bottom: 19px; border-radius: 16px; color: var(--hero-text); background: linear-gradient(90deg, var(--hero-shade) 0%, var(--hero-mid) 45%, rgba(255,255,255,.06) 100%), linear-gradient(145deg, var(--hero-base), var(--hero-far)); transition: background .35s ease; }
+    .hero::after { position: absolute; top: -98px; right: 12%; width: 300px; height: 300px; content: ""; border: 1px solid rgba(255,255,255,.4); border-radius: 50%; box-shadow: 0 0 0 38px rgba(255,255,255,.18), 0 0 0 78px rgba(255,255,255,.11); pointer-events: none; }
+    .wonder-panorama { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; opacity: .96; pointer-events: none; }
+    .wonder-panorama .wonder-figure { fill: var(--wonder-fill); stroke: var(--wonder-stroke); stroke-width: 3; opacity: .62; transition: opacity .3s, filter .3s; }
+    .wonder-panorama .wonder-caption { fill: var(--wonder-caption); stroke: none; font: 700 10px "DM Sans", sans-serif; letter-spacing: 1px; text-anchor: middle; }
+    .hero[data-wonder="great-wall"] [data-wonder="great-wall"],
+    .hero[data-wonder="petra"] [data-wonder="petra"],
+    .hero[data-wonder="colosseum"] [data-wonder="colosseum"],
+    .hero[data-wonder="chichen-itza"] [data-wonder="chichen-itza"],
+    .hero[data-wonder="machu-picchu"] [data-wonder="machu-picchu"],
+    .hero[data-wonder="taj-mahal"] [data-wonder="taj-mahal"],
+    .hero[data-wonder="christ-redeemer"] [data-wonder="christ-redeemer"] { opacity: .96; filter: drop-shadow(0 0 9px rgba(255,255,255,.72)); }
+    .hero-content { position: relative; z-index: 1; max-width: 510px; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 7px; padding: 6px 9px; margin-bottom: 13px; color: var(--hero-text); border: 1px solid rgba(90,104,96,.18); border-radius: 5px; background: rgba(255,255,255,.42); font-size: 9px; font-weight: 700; letter-spacing: 1.3px; }
+    .theme-label { padding-left: 7px; border-left: 1px solid rgba(90,104,96,.3); color: var(--hero-muted); }
+    .hero h2 { margin: 0 0 6px; font: 700 clamp(26px, 3.5vw, 38px) "Manrope", sans-serif; letter-spacing: -1.5px; }
+    .hero-meta { margin: 0; color: var(--hero-muted); font-size: 12px; }
+    .hero-footer { display: flex; align-items: center; gap: 17px; margin-top: 21px; }
+    .hero-footer .button { min-height: 35px; font-size: 11px; }
+    .travelers { display: flex; align-items: center; }
+    .traveler { width: 27px; height: 27px; display: grid; place-items: center; margin-left: -6px; border: 2px solid rgba(255,255,255,.88); border-radius: 50%; color: #553d32; background: #f2d5bf; font-size: 8px; font-weight: 700; }
+    .traveler:first-child { margin-left: 0; background: #dfc8a9; }
+    .traveler:nth-child(2) { background: #c6d6c6; }
+    .traveler:nth-child(3) { background: #e6bbab; }
+    .traveler-label { margin-left: -10px; color: var(--hero-muted); font-size: 10px; }
+    .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 23px; }
+    .stat-card { min-width: 0; min-height: 88px; display: flex; align-items: center; gap: 13px; padding: 16px 18px; border: 1px solid #edf0ec; border-radius: 12px; background: white; }
+    .stat-card > div { min-width: 0; }
+    .stat-icon { width: 38px; height: 38px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 11px; background: #eff5ef; font-size: 18px; }
+    .stat-card:nth-child(2) .stat-icon { background: #fbf2e9; }
+    .stat-card:nth-child(3) .stat-icon { background: #eef1f7; }
+    .stat-label { margin-bottom: 4px; color: var(--muted); font-size: 10px; }
+    .stat-value { font: 700 17px "Manrope", sans-serif; letter-spacing: -.4px; }
+    .stat-note { margin-left: auto; color: var(--green); font-size: 10px; font-weight: 700; white-space: nowrap; }
+    .content-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(255px, .9fr); gap: 18px; }
+    .stack { display: grid; align-content: start; gap: 17px; }
+    .card { padding: 19px; border: 1px solid #edf0ec; border-radius: 12px; background: white; }
+    .card-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 17px; }
+    .card-heading h3 { margin: 0; font: 700 13px "Manrope", sans-serif; letter-spacing: -.2px; }
+    .text-link { padding: 3px 0; border: 0; color: var(--green); background: transparent; font-size: 10px; font-weight: 700; }
+    .text-link:hover { color: var(--green-dark); text-decoration: underline; }
+    .day-heading { display: flex; align-items: center; gap: 11px; padding: 10px 11px; margin-bottom: 12px; border-radius: 8px; background: #f6f8f5; }
+    .day-num { width: 31px; height: 31px; display: grid; place-items: center; border-radius: 8px; color: var(--green); background: white; font: 700 12px "Manrope", sans-serif; }
+    .day-copy strong { display: block; font-size: 11px; }
+    .day-copy span { color: var(--muted); font-size: 10px; }
+    .activity-list { display: grid; gap: 0; }
+    .activity { display: grid; grid-template-columns: 58px 18px 1fr auto; gap: 8px; align-items: start; min-height: 64px; }
+    .activity-time { padding-top: 2px; color: #7d8880; font-size: 10px; }
+    .activity-marker { position: relative; height: 100%; display: flex; justify-content: center; }
+    .activity-marker::before { width: 7px; height: 7px; margin-top: 4px; content: ""; border: 2px solid #8da996; border-radius: 50%; background: white; z-index: 1; }
+    .activity:not(:last-child) .activity-marker::after { position: absolute; top: 13px; bottom: -3px; width: 1px; content: ""; background: #e7ece7; }
+    .activity-info strong { display: block; margin-bottom: 4px; font-size: 11px; font-weight: 600; }
+    .activity-info span { color: var(--muted); font-size: 10px; }
+    .activity-kind { padding: 4px 7px; border-radius: 5px; color: #6e8976; background: #f0f5ef; font-size: 9px; }
+    .journey { display: grid; gap: 0; }
+    .journey-row { display: grid; grid-template-columns: 22px 1fr; gap: 11px; }
+    .journey-line { position: relative; display: flex; justify-content: center; }
+    .journey-line::after { position: absolute; top: 19px; bottom: -5px; width: 1px; content: ""; background: #e4e9e4; }
+    .journey-row:last-child .journey-line::after { display: none; }
+    .journey-dot { width: 11px; height: 11px; margin-top: 4px; border: 2px solid #83a28c; border-radius: 50%; background: white; }
+    .journey-row:last-child .journey-dot { border-color: #d6a77c; }
+    .journey-copy { padding-bottom: 18px; }
+    .journey-copy strong { display: block; margin-bottom: 4px; font-size: 11px; }
+    .journey-copy span { color: var(--muted); font-size: 10px; }
+    .packing-preview { display: grid; gap: 12px; }
+    .pack-line { display: flex; align-items: center; gap: 9px; color: #56625a; font-size: 10px; }
+    .check { width: 15px; height: 15px; display: grid; place-items: center; flex: 0 0 auto; border: 1px solid #dfe5df; border-radius: 4px; color: white; background: white; font-size: 9px; }
+    .check.done { border-color: var(--green); background: var(--green); }
+    .progress { height: 5px; overflow: hidden; border-radius: 5px; background: #edf0ec; }
+    .progress-fill { height: 100%; border-radius: inherit; background: #71917a; transition: width .2s; }
+    .progress-copy { display: flex; justify-content: space-between; margin: -4px 0 0; color: var(--muted); font-size: 9px; }
+    .budget-row { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+    .budget-row strong { font: 700 18px "Manrope", sans-serif; }
+    .budget-row span { color: var(--muted); font-size: 10px; }
+    .budget-bar { display: flex; height: 8px; overflow: hidden; gap: 3px; margin-bottom: 13px; border-radius: 8px; }
+    .budget-bar span { border-radius: 4px; background: #82a18a; }
+    .budget-bar span:nth-child(2) { background: #e4b78e; }
+    .budget-bar span:nth-child(3) { background: #bac8d0; }
+    .budget-bar span:nth-child(4) { background: #d2c49c; }
+    .budget-foot { display: flex; justify-content: space-between; color: var(--muted); font-size: 9px; }
+    .trip-view { display: none; }
+    .trip-view.active { display: block; }
+    .view-intro { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin: 4px 0 20px; }
+    .view-intro h2 { margin: 0 0 5px; font: 700 23px "Manrope", sans-serif; letter-spacing: -.7px; }
+    .view-intro p { margin: 0; color: var(--muted); font-size: 12px; }
+    .day-tabs { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 13px; }
+    .day-tab { min-width: 75px; padding: 10px 11px; border: 1px solid var(--line); border-radius: 8px; color: #737e76; background: white; text-align: left; }
+    .day-tab strong { display: block; margin-bottom: 2px; font: 700 11px "Manrope", sans-serif; }
+    .day-tab span { font-size: 9px; }
+    .day-tab.active { color: white; border-color: var(--green); background: var(--green); }
+    .itinerary-card { padding: 21px; }
+    .itinerary-card .activity { min-height: 78px; grid-template-columns: 66px 20px 1fr auto auto; }
+    .empty-state { padding: 27px 12px; color: var(--muted); text-align: center; font-size: 12px; }
+    .packing-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .packing-group { padding: 17px; border: 1px solid #edf0ec; border-radius: 11px; background: white; }
+    .packing-group h3 { margin: 0 0 14px; font: 700 12px "Manrope", sans-serif; }
+    .packing-group .pack-line { min-height: 33px; border-bottom: 1px solid #f1f3f0; font-size: 11px; }
+    .packing-group .pack-line:last-child { border-bottom: 0; }
+    .pack-line button { width: 100%; display: flex; align-items: center; gap: 9px; padding: 5px 0; border: 0; color: inherit; background: none; text-align: left; }
+    .pack-line .packed { color: #a0aaa3; text-decoration: line-through; }
+    .add-pack-row { display: flex; gap: 8px; margin-top: 13px; }
+    .add-pack-row input { min-width: 0; flex: 1; }
+    .form-control { width: 100%; height: 39px; padding: 0 11px; border: 1px solid #e1e6e1; border-radius: 7px; outline: none; color: var(--ink); background: white; font-size: 12px; }
+    .form-control:focus { border-color: #82a18a; box-shadow: 0 0 0 3px rgba(92,133,103,.11); }
+    .form-label { display: block; margin: 0 0 6px; color: #66726a; font-size: 10px; font-weight: 700; }
+    .form-field { margin-bottom: 13px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+    .budget-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 17px; }
+    .budget-stat { padding: 15px; border: 1px solid var(--line); border-radius: 10px; background: white; }
+    .budget-stat span { display: block; margin-bottom: 6px; color: var(--muted); font-size: 10px; }
+    .budget-stat strong { font: 700 17px "Manrope", sans-serif; }
+    .expense-row { display: grid; grid-template-columns: 35px 1fr auto; gap: 10px; align-items: center; padding: 12px 0; border-bottom: 1px solid #f0f2ef; }
+    .expense-row:last-child { border-bottom: 0; }
+    .expense-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; background: #f4f6f2; }
+    .expense-copy strong { display: block; margin-bottom: 3px; font-size: 11px; }
+    .expense-copy span { color: var(--muted); font-size: 9px; }
+    .expense-amount { font-size: 11px; font-weight: 700; }
+    .trip-detail-card { padding: 18px 19px; border: 1px solid #edf0ec; border-radius: 12px; background: white; }
+    .stay-meal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .stay-entry, .meal-entry { padding: 12px 0; border-bottom: 1px solid #f0f2ef; }
+    .stay-entry:last-child, .meal-entry:last-child { border-bottom: 0; }
+    .entry-title-row { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
+    .stay-entry strong, .meal-entry strong { display: block; margin-bottom: 4px; font-size: 11px; }
+    .stay-entry span, .meal-entry span { display: block; color: var(--muted); font-size: 10px; line-height: 1.5; }
+    .status-tag { display: inline-flex !important; width: fit-content; padding: 4px 7px; margin-top: 7px; border-radius: 5px; color: #52705c !important; background: #edf4ed; font-size: 9px !important; }
+    .assistant-shell { overflow: hidden; border: 1px solid #edf0ec; border-radius: 13px; background: white; }
+    .assistant-note { padding: 12px 17px; color: #627568; border-bottom: 1px solid var(--line); background: #f5f8f4; font-size: 10px; }
+    .assistant-messages { min-height: 220px; max-height: 430px; display: flex; flex-direction: column; gap: 11px; overflow-y: auto; padding: 18px; }
+    .assistant-message { max-width: 88%; padding: 11px 13px; border-radius: 11px; color: #45554a; background: #f2f5f1; font-size: 11px; line-height: 1.6; white-space: pre-line; }
+    .assistant-message.user { align-self: flex-end; color: white; background: var(--green); }
+    .assistant-quick { display: flex; flex-wrap: wrap; gap: 7px; padding: 0 17px 14px; }
+    .assistant-quick button { padding: 7px 10px; border: 1px solid #e1e8e1; border-radius: 16px; color: #52705c; background: white; font-size: 10px; }
+    .assistant-form { display: flex; gap: 8px; padding: 14px 17px; border-top: 1px solid var(--line); }
+    .assistant-form input { flex: 1; }
+    .detail-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #f1f3f0; font-size: 11px; }
+    .detail-row:last-child { border: 0; }
+    .detail-row span { color: var(--muted); }
+    dialog { width: min(440px, calc(100% - 30px)); max-height: 88vh; padding: 0; overflow: auto; border: 0; border-radius: 14px; box-shadow: 0 20px 70px rgba(23,39,30,.25); }
+    dialog::backdrop { background: rgba(24,38,31,.45); backdrop-filter: blur(2px); }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 19px 21px 14px; border-bottom: 1px solid var(--line); }
+    .modal-head h2 { margin: 0; font: 700 16px "Manrope", sans-serif; }
+    .modal-body { padding: 17px 21px 21px; }
+    .modal-close { width: 27px; height: 27px; border: 0; border-radius: 50%; color: #768178; background: #f2f4f1; font-size: 17px; }
+    .modal-actions { display: flex; justify-content: end; gap: 8px; margin-top: 17px; }
+    .toast { position: fixed; right: 22px; bottom: 22px; z-index: 5; padding: 12px 16px; border-radius: 9px; color: white; background: #294f40; box-shadow: var(--shadow); font-size: 12px; opacity: 0; transform: translateY(8px); pointer-events: none; transition: .2s; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .footer-note { padding-top: 15px; color: #9aa39c; text-align: center; font-size: 9px; }
+    @media (max-width: 980px) {
+      .sidebar { width: 205px; flex-basis: 205px; }
+      .main { width: calc(100% - 205px); padding-right: 24px; padding-left: 24px; }
+      .content-grid { grid-template-columns: minmax(0, 1.35fr) minmax(220px, .8fr); gap: 12px; }
+      .card { padding: 16px; }
+      .hero { padding: 28px; }
+      .stats { gap: 10px; }
+      .stat-card { gap: 9px; padding: 13px 12px; }
+      .stat-icon { width: 32px; height: 32px; }
+      .stat-note { display: none; }
+    }
+    @media (max-width: 720px) {
+      .app { display: block; padding-bottom: 68px; }
+      .sidebar { position: fixed; z-index: 4; right: 0; bottom: 0; left: 0; width: 100%; height: 62px; padding: 5px 12px; border-top: 1px solid var(--line); border-right: 0; }
+      .brand, .nav-label, .side-bottom { display: none; }
+      .nav-list { height: 100%; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
+      .nav-item { justify-content: center; flex-direction: column; gap: 2px; padding: 4px 1px; border-radius: 8px; font-size: 9px; line-height: 1.1; text-align: center; }
+      .nav-icon { font-size: 16px; }
+      .main { width: 100%; padding: 17px 16px 30px; }
+      .topbar { margin-bottom: 23px; }
+      .mobile-brand { display: flex; align-items: center; gap: 7px; font: 800 16px "Manrope", sans-serif; }
+      .mobile-brand .brand-mark { width: 25px; height: 25px; border-radius: 8px; font-size: 15px; }
+      .crumb { display: none; }
+      .today { font-size: 10px; }
+      .icon-button { width: 32px; height: 32px; }
+      .page-heading { align-items: start; }
+      .page-heading h1 { font-size: 24px; }
+      .hero { min-height: 218px; padding: 24px; background-position: 58% center; }
+      .hero::after { right: -20%; }
+      .wonder-panorama .wonder-caption { display: none; }
+      .hero h2 { font-size: 29px; }
+      .stats { gap: 8px; }
+      .stat-card { min-height: 75px; gap: 8px; padding: 11px 9px; }
+      .stat-icon { width: 31px; height: 31px; font-size: 15px; }
+      .stat-label { font-size: 9px; }
+      .stat-value { font-size: 14px; }
+      .stat-note { display: none; }
+      .content-grid { grid-template-columns: 1fr; }
+      .content-grid .stack { grid-template-columns: 1fr 1fr; }
+      .packing-layout { gap: 10px; }
+      .stay-meal-grid { grid-template-columns: 1fr; }
+      .setup-grid, .plan-cards { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 430px) {
+      .today { display: none; }
+      .hero { min-height: 210px; padding: 20px; }
+      .hero-footer { gap: 10px; }
+      .hero-footer .button { padding: 0 10px; }
+      .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .stat-card { display: block; }
+      .stat-icon { margin-bottom: 7px; }
+      .content-grid .stack { grid-template-columns: 1fr; }
+      .packing-layout { grid-template-columns: 1fr; }
+      .budget-summary { gap: 7px; }
+      .budget-stat { padding: 11px 8px; }
+      .budget-stat strong { font-size: 14px; }
+      .budget-stat span { font-size: 9px; }
+      .view-intro { align-items: start; }
+      .view-intro h2 { font-size: 20px; }
+      .assistant-messages { max-height: 54vh; padding: 13px; }
+      .assistant-quick { padding-right: 13px; padding-left: 13px; }
+      .assistant-form { padding: 12px 13px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+    }
+  </style>
+</head>
+<body class="auth-mode">
+  <section class="auth-screen" id="auth-screen">
+    <div class="auth-card">
+      <div class="brand"><span class="brand-mark">↗</span> wayfarer</div>
+      <h1 id="auth-title">Welcome back</h1>
+      <p id="auth-subtitle">Sign in to pick up where your next adventure left off.</p>
+      <form id="auth-form">
+        <div class="form-field"><label class="form-label" for="auth-email">Email address</label><input class="form-control" id="auth-email" name="email" type="email" autocomplete="email" maxlength="254" required></div>
+        <div class="form-field"><label class="form-label" for="auth-password">Password</label><input class="form-control" id="auth-password" name="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" required></div>
+        <p class="auth-error" id="auth-error" role="alert" hidden></p>
+        <button class="button button-primary" id="auth-submit" type="submit" style="width:100%">Sign in</button>
+      </form>
+      <button class="auth-switch" id="auth-switch" type="button">New here? Create an account</button>
+      <p class="auth-footnote">Your trip plans are private to your account and saved securely for your next sign-in.</p>
+    </div>
+  </section>
+  <section class="setup-screen" id="setup-screen">
+    <div class="setup-shell">
+      <div class="brand setup-brand"><span class="brand-mark">↗</span> wayfarer</div>
+      <section class="setup-panel" id="setup-details">
+        <span class="eyebrow" style="color:#56715f;border-color:#e4ebe4;background:#f4f7f3">STEP 1 OF 2</span>
+        <h1>Tell us about your trip</h1>
+        <p>These details help us prepare two itinerary outlines. Your choices stay private to your account.</p>
+        <form id="setup-form">
+          <div class="setup-grid">
+            <div class="form-field"><label class="form-label" for="setup-origin">Where are you starting?</label><input class="form-control" id="setup-origin" name="origin" maxlength="160" placeholder="City or airport" required></div>
+            <div class="form-field"><label class="form-label" for="setup-destination">Where would you like to go?</label><input class="form-control" id="setup-destination" name="destination" maxlength="160" placeholder="City, region, or country" required></div>
+            <div class="form-field"><label class="form-label" for="setup-start">First day of the trip</label><input class="form-control" type="date" id="setup-start" name="start" required></div>
+            <div class="form-field"><label class="form-label" for="setup-days">Number of days</label><input class="form-control" type="number" id="setup-days" name="days" min="1" max="30" value="5" required></div>
+            <div class="form-field"><label class="form-label" for="setup-budget">Total trip budget for everyone</label><input class="form-control" type="number" id="setup-budget" name="budget" min="0" max="1000000000" step="1" placeholder="Your overall target" required></div>
+            <div class="form-field"><label class="form-label" for="setup-currency">Budget currency</label><select class="form-control" id="setup-currency" name="currency"><option value="INR" selected>INR — Indian Rupee</option><option value="USD">USD — US Dollar</option><option value="EUR">EUR — Euro</option><option value="GBP">GBP — Pound Sterling</option></select></div>
+            <div class="form-field"><label class="form-label" for="setup-transport">Preferred transportation</label><select class="form-control" id="setup-transport" name="transportation" required><option value="">Choose one</option><option>Flight</option><option>Train</option><option>Bus</option><option>Car / road trip</option><option>Mixed / not sure yet</option></select></div>
+            <div class="form-field"><label class="form-label" for="setup-members">Number of travelers</label><input class="form-control" type="number" id="setup-members" name="travelers" min="1" max="30" value="1" required></div>
+            <div class="form-field"><label class="form-label" for="setup-hotel">Accommodation style</label><select class="form-control" id="setup-hotel" name="hotelPreference" required><option>Budget / hostel</option><option selected>Comfort / mid-range</option><option>Apartment / family stay</option><option>Premium / luxury</option><option>Near public transport</option></select></div>
+            <div class="form-field"><label class="form-label" for="setup-food">Food preference</label><select class="form-control" id="setup-food" name="foodPreference" required><option>No restrictions</option><option>Local cuisine</option><option>Vegetarian</option><option>Vegan</option><option>Halal</option><option>Food allergies / other needs</option></select></div>
+          </div>
+          <fieldset class="setup-choice"><legend>Age groups (select all that apply)</legend><div class="setup-options">
+            <label class="setup-option"><input type="checkbox" name="ageCategories" value="Adults 18-64" checked> Adults (18–64)</label>
+            <label class="setup-option"><input type="checkbox" name="ageCategories" value="Children under 13"> Children (under 13)</label>
+            <label class="setup-option"><input type="checkbox" name="ageCategories" value="Teens 13-17"> Teens (13–17)</label>
+            <label class="setup-option"><input type="checkbox" name="ageCategories" value="Seniors 65+"> Seniors (65+)</label>
+          </div></fieldset>
+          <fieldset class="setup-choice"><legend>What sounds enjoyable? (select any)</legend><div class="setup-options">
+            <label class="setup-option"><input type="checkbox" name="interests" value="Culture & landmarks" checked> Culture & landmarks</label>
+            <label class="setup-option"><input type="checkbox" name="interests" value="Nature & outdoors"> Nature & outdoors</label>
+            <label class="setup-option"><input type="checkbox" name="interests" value="Food & markets" checked> Food & markets</label>
+            <label class="setup-option"><input type="checkbox" name="interests" value="History"> History</label>
+            <label class="setup-option"><input type="checkbox" name="interests" value="Shopping"> Shopping</label>
+            <label class="setup-option"><input type="checkbox" name="interests" value="Rest & wellness"> Rest & wellness</label>
+          </div></fieldset>
+          <div class="form-field"><label class="form-label" for="setup-notes">Anything else we should consider?</label><textarea class="form-control" id="setup-notes" name="notes" maxlength="1000" rows="3" placeholder="Accessibility, pace, dietary needs, important occasions…"></textarea></div>
+          <p class="setup-error" id="setup-error" role="alert" hidden></p>
+          <button class="button button-primary" type="submit">Create two plan ideas &nbsp;→</button>
+        </form>
+      </section>
+      <section class="setup-panel" id="plan-choice" hidden>
+        <span class="eyebrow" style="color:#56715f;border-color:#e4ebe4;background:#f4f7f3">STEP 2 OF 2</span>
+        <h1>Choose your travel rhythm</h1>
+        <p>Both drafts use your trip details. Pick one to create your private itinerary; you can adjust it later.</p>
+        <div class="plan-cards" id="plan-options"></div>
+        <p class="plan-warning">These are flexible planning suggestions, not live search results or booking quotes. Confirm real locations, transport schedules, prices, and availability with providers.</p>
+        <button class="auth-switch" id="back-to-setup" type="button">← Edit trip details</button>
+      </section>
+    </div>
+  </section>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">↗</span> wayfarer</div>
+      <p class="nav-label">YOUR TRIP</p>
+      <nav class="nav-list" aria-label="Trip sections">
+        <button class="nav-item active" data-view="overview"><span class="nav-icon">⌂</span>Overview</button>
+        <button class="nav-item" data-view="itinerary"><span class="nav-icon">◷</span>Itinerary</button>
+        <button class="nav-item" data-view="stay"><span class="nav-icon">⌂</span>Stay & meals</button>
+        <button class="nav-item" data-view="packing"><span class="nav-icon">☑</span>Packing list</button>
+        <button class="nav-item" data-view="budget"><span class="nav-icon">＄</span>Budget</button>
+        <button class="nav-item" data-view="assistant"><span class="nav-icon">✦</span>Assistant</button>
+      </nav>
+      <div class="side-bottom">
+        <div class="help-card"><span class="help-icon">🌿</span><strong>Good trips start here</strong><p>All the little details, in one lovely place. Your plans save automatically.</p></div>
+        <div class="profile"><div class="avatar" id="profile-avatar">A</div><div class="profile-copy"><strong id="profile-email">Your account</strong><span id="profile-mode">Private trip</span></div><span style="color:#909a92">⌄</span></div>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div class="crumb">MY TRIPS <span>/</span> <b id="crumb-view">OVERVIEW</b></div>
+        <div class="mobile-brand"><span class="brand-mark">↗</span> wayfarer</div>
+        <div class="top-actions"><span class="today" id="today-label"></span><button class="button button-outline button-small" id="sign-out" hidden>Sign out</button><button class="icon-button" id="edit-trip-top" aria-label="Edit trip details" title="Edit trip details">✎</button></div>
+      </header>
+      <section id="overview-view" class="trip-view active">
+        <div class="page-heading"><div><h1>Good morning, <span id="first-name">traveler</span> <span aria-hidden="true">☀️</span></h1><p class="subheading">A little planning today, a lot of memories tomorrow.</p></div><button class="button button-outline" id="edit-trip">✎ &nbsp;Edit trip</button></div>
+        <section class="hero" aria-label="Featured trip" data-wonder="">
+          <svg class="wonder-panorama" viewBox="0 0 1400 300" preserveAspectRatio="none" aria-hidden="true">
+            <circle cx="1065" cy="83" r="44" fill="rgba(255,244,218,.12)"></circle>
+            <path d="M0 249 Q90 219 170 243 T340 236 T510 246 T690 232 T865 247 T1045 229 T1230 244 T1400 230 V300 H0 Z" fill="rgba(10,25,24,.25)"></path>
+            <g class="wonder-figure" data-wonder="great-wall" transform="translate(0 0)">
+              <path d="M12 232 L12 212 H31 V200 H46 V211 H64 L79 194 H94 V204 H112 L128 187 H144 V198 H162 L178 179 H194 V232 Z"></path>
+              <path d="M18 212 L31 200 L45 212 M78 194 L91 182 L104 194 M128 187 L141 174 L154 187 M174 179 L187 166 L198 179" fill="none" stroke-width="5"></path>
+              <text class="wonder-caption" x="106" y="277">GREAT WALL</text>
+            </g>
+            <g class="wonder-figure" data-wonder="petra" transform="translate(200 0)">
+              <path d="M18 233 V190 H38 V178 H58 V190 H79 V233 Z"></path>
+              <path d="M27 180 L49 160 L71 180 Z"></path>
+              <path d="M32 193 V222 M43 190 V222 M55 190 V222 M67 193 V222 M28 224 H72" fill="none" stroke-width="3"></path>
+              <path d="M44 233 V213 Q49 204 54 213 V233" fill="rgba(30,28,25,.45)" stroke-width="2"></path>
+              <text class="wonder-caption" x="49" y="277">PETRA</text>
+            </g>
+            <g class="wonder-figure" data-wonder="colosseum" transform="translate(400 0)">
+              <path d="M10 232 V190 Q100 151 190 190 V232 Z"></path>
+              <path d="M18 193 Q100 162 182 193 M14 208 Q100 177 186 208 M11 222 Q100 191 189 222" fill="none" stroke-width="4"></path>
+              <path d="M30 199 V216 M52 191 V209 M74 186 V205 M96 184 V203 M118 186 V205 M140 191 V209 M162 199 V216" fill="none" stroke="rgba(52,36,29,.72)" stroke-width="5"></path>
+              <text class="wonder-caption" x="100" y="277">COLOSSEUM</text>
+            </g>
+            <g class="wonder-figure" data-wonder="chichen-itza" transform="translate(600 0)">
+              <path d="M18 233 H182 V222 H164 V210 H146 V198 H128 V186 H110 V174 H90 V186 H72 V198 H54 V210 H36 V222 H18 Z"></path>
+              <path d="M85 173 V157 H115 V173 M100 155 V143 M25 232 L100 184 L175 232 M40 220 H160 M58 208 H142 M76 196 H124 M91 184 H109" fill="none" stroke-width="3"></path>
+              <text class="wonder-caption" x="100" y="277">CHICHEN ITZA</text>
+            </g>
+            <g class="wonder-figure" data-wonder="machu-picchu" transform="translate(800 0)">
+              <path d="M3 233 L38 188 L62 211 L99 153 L135 211 L160 184 L198 233 Z"></path>
+              <path d="M25 220 H177 M38 210 H161 M52 200 H145 M64 191 H131 M82 220 V204 H96 V220 M103 220 V198 H119 V220 M127 220 V207 H140 V220" fill="none" stroke-width="3"></path>
+              <text class="wonder-caption" x="100" y="277">MACHU PICCHU</text>
+            </g>
+            <g class="wonder-figure" data-wonder="taj-mahal" transform="translate(1000 0)">
+              <path d="M25 232 V193 H65 V184 Q65 157 100 149 Q135 157 135 184 V193 H175 V232 Z"></path>
+              <path d="M12 232 V169 H27 V232 M173 232 V169 H188 V232 M86 232 V207 Q100 193 114 207 V232 M99 149 V138 M19 169 L19 160 L26 169 M180 169 L180 160 L187 169" fill="none" stroke-width="4"></path>
+              <path d="M64 193 H136 M73 183 Q100 139 127 183" fill="none" stroke-width="3"></path>
+              <text class="wonder-caption" x="100" y="277">TAJ MAHAL</text>
+            </g>
+            <g class="wonder-figure" data-wonder="christ-redeemer" transform="translate(1200 0)">
+              <path d="M0 233 L36 201 L65 214 L100 183 L137 214 L165 198 L200 233 Z"></path>
+              <path d="M100 178 V218 M72 188 H128 M78 183 L72 188 L78 193 M122 183 L128 188 L122 193 M94 176 Q100 168 106 176" fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"></path>
+              <text class="wonder-caption" x="100" y="277">CHRIST THE REDEEMER</text>
+            </g>
+          </svg>
+          <div class="hero-content">
+            <span class="eyebrow">✦ &nbsp;YOUR NEXT ADVENTURE <span class="theme-label" id="hero-theme">WORLD</span></span>
+            <h2 id="hero-destination"></h2>
+            <p class="hero-meta" id="hero-meta"></p>
+            <div class="hero-footer"><button class="button button-light" id="view-itinerary">Explore itinerary &nbsp;→</button><div class="travelers" aria-label="Travelers"><span class="traveler">A</span><span class="traveler">J</span><span class="traveler">M</span><span class="traveler-label" id="traveler-label"></span></div></div>
+          </div>
+        </section>
+        <section class="stats" aria-label="Trip summary">
+          <div class="stat-card"><div class="stat-icon">✈</div><div><div class="stat-label">Days to go</div><div class="stat-value" id="days-to-go"></div></div><span class="stat-note">It's getting close</span></div>
+          <div class="stat-card"><div class="stat-icon">◷</div><div><div class="stat-label">Trip length</div><div class="stat-value" id="trip-length"></div></div></div>
+          <div class="stat-card"><div class="stat-icon">◎</div><div><div class="stat-label">Budget left</div><div class="stat-value" id="budget-left"></div></div><span class="stat-note">Looking good</span></div>
+        </section>
+        <div class="content-grid">
+          <div class="stack">
+            <section class="card">
+              <div class="card-heading"><h3>A little look ahead</h3><button class="text-link" data-go="itinerary">Full itinerary &nbsp;→</button></div>
+              <div id="overview-itinerary"></div>
+            </section>
+            <section class="trip-detail-card">
+              <div class="card-heading"><h3>Getting there & back</h3><button class="text-link" id="edit-journey">Edit trip details</button></div>
+              <div class="journey" id="journey-preview"></div>
+            </section>
+          </div>
+          <div class="stack">
+            <section class="card">
+              <div class="card-heading"><h3>Ready when you are</h3><button class="text-link" data-go="packing">View list &nbsp;→</button></div>
+              <div class="packing-preview" id="packing-preview"></div>
+              <div class="progress"><div class="progress-fill" id="packing-progress"></div></div>
+              <div class="progress-copy"><span id="packing-count"></span><span>packed</span></div>
+            </section>
+            <section class="card">
+              <div class="card-heading"><h3>Your trip budget</h3><button class="text-link" data-go="budget">Details &nbsp;→</button></div>
+              <div class="budget-row"><strong id="budget-spent"></strong><span id="budget-total"></span></div>
+              <div class="budget-bar" id="budget-bar"></div>
+              <div class="budget-foot"><span id="budget-remaining-label"></span><span>left to enjoy</span></div>
+            </section>
+          </div>
+        </div>
+        <p class="footer-note" id="footer-note">Made for the joy of getting there. Your private plans are saved to your account.</p>
+      </section>
+      <section id="itinerary-view" class="trip-view">
+        <div class="view-intro"><div><h2>Your itinerary</h2><p>All the little moments, from first coffee to last call.</p></div><button class="button button-primary button-small" id="add-activity">＋ Add activity</button></div>
+        <div class="day-tabs" id="day-tabs"></div>
+        <section class="card itinerary-card"><div class="card-heading"><h3 id="itinerary-day-title"></h3><span class="subheading" id="itinerary-day-subtitle"></span></div><div id="day-activities"></div></section>
+        <div style="margin-top:16px" class="trip-detail-card"><div class="card-heading"><h3>Departure & return</h3><button class="text-link" id="edit-journey-2">Edit trip details</button></div><div class="journey" id="journey-detail"></div></div>
+      </section>
+      <section id="packing-view" class="trip-view">
+        <div class="view-intro"><div><h2>Packing list</h2><p>Bring what you need, leave a little room for the unexpected.</p></div><span class="subheading" id="packing-summary"></span></div>
+        <div class="packing-layout" id="packing-groups"></div>
+        <form class="add-pack-row" id="add-pack-form"><input class="form-control" id="new-pack-item" placeholder="Add something to your list…" aria-label="New packing list item"><button class="button button-primary button-small" type="submit">＋ Add</button></form>
+      </section>
+      <section id="budget-view" class="trip-view">
+        <div class="view-intro"><div><h2>Trip budget</h2><p>A clear picture of spending, so you can enjoy the little things.</p></div><button class="button button-primary button-small" id="add-expense">＋ Add expense</button></div>
+        <div class="budget-summary" id="budget-summary"></div>
+        <section class="card"><div class="card-heading"><h3>Recent expenses</h3><button class="text-link" id="edit-budget">Edit total budget</button></div><div id="expense-list"></div></section>
+      </section>
+      <section id="stay-view" class="trip-view">
+        <div class="view-intro"><div><h2>Stay & meals</h2><p>Keep accommodation, reservations, and the details you'll need close at hand.</p></div></div>
+        <div class="stay-meal-grid">
+          <section class="card"><div class="card-heading"><h3>Places to stay</h3><button class="button button-primary button-small" id="add-stay">＋ Add stay</button></div><div id="stays-list"></div></section>
+          <section class="card"><div class="card-heading"><h3>Meals & reservations</h3><button class="button button-primary button-small" id="add-meal">＋ Add meal</button></div><div id="meals-list"></div></section>
+          <section class="card"><div class="card-heading"><h3>Transport & trip notes</h3><button class="text-link" id="edit-trip-stay">Edit trip details</button></div><div id="trip-notes"></div></section>
+        </div>
+      </section>
+      <section id="assistant-view" class="trip-view">
+        <div class="view-intro"><div><h2>Your trip assistant</h2><p>Ask a question about this trip and get a quick answer from your saved plan.</p></div></div>
+        <section class="assistant-shell">
+          <div class="assistant-note">Private helper · uses this account's trip details only. It doesn't make bookings or send your plans to external services.</div>
+          <div class="assistant-messages" id="assistant-messages" aria-live="polite"><div class="assistant-message">Hi! I can help with your dates, travel details, budget, stays, meals, itinerary, and packing. What would you like to know?</div></div>
+          <div class="assistant-quick"><button type="button" data-prompt="Summarize my trip">Trip summary</button><button type="button" data-prompt="What's my budget left?">Budget left</button><button type="button" data-prompt="Where are we staying?">Where we're staying</button><button type="button" data-prompt="What meals are planned?">Planned meals</button></div>
+          <form class="assistant-form" id="assistant-form"><input class="form-control" id="assistant-question" maxlength="400" placeholder="Ask about your trip…" aria-label="Ask the trip assistant" required><button class="button button-primary button-small" type="submit">Ask</button></form>
+        </section>
+      </section>
+    </main>
+  </div>
+  <dialog id="modal"><div class="modal-head"><h2 id="modal-title"></h2><button class="modal-close" id="modal-close" aria-label="Close">×</button></div><div class="modal-body" id="modal-body"></div></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script>
+    const seed = {
+      trip: {
+        origin: "New York", destination: "Kyoto, Japan", start: "2027-04-18", end: "2027-04-25",
+        days: 8, travelers: 3, budget: 3200, departure: "JFK · 8:40 PM", return: "KIX · 5:15 PM",
+        notes: "Allow extra time for local transit and keep one afternoon flexible.",
+        currency: "USD", transportation: "Flight", hotelPreference: "Comfort / mid-range",
+        foodPreference: "Local cuisine", ageCategories: ["Adults 18-64"], interests: ["Culture & landmarks", "Food & markets"], selectedPlan: ""
+      },
+      activities: [
+        { date: "2027-04-19", time: "9:00 AM", title: "Coffee & a slow morning", place: "Weekenders Coffee · Higashiyama", kind: "Food" },
+        { date: "2027-04-19", time: "11:30 AM", title: "Wander the Philosopher's Path", place: "Sakyo Ward · Allow 2 hours", kind: "Explore" },
+        { date: "2027-04-19", time: "3:00 PM", title: "Temple visit at Ginkaku-ji", place: "Silver Pavilion · Entry ¥500", kind: "Culture" },
+        { date: "2027-04-20", time: "10:00 AM", title: "Walk through the red gates", place: "Fushimi Inari Taisha", kind: "Explore" },
+        { date: "2027-04-20", time: "1:30 PM", title: "Lunch at Nishiki Market", place: "Downtown Kyoto", kind: "Food" },
+        { date: "2027-04-21", time: "9:30 AM", title: "Bamboo grove at first light", place: "Arashiyama · West Kyoto", kind: "Explore" }
+      ],
+      packing: [
+        { text: "Passport & travel documents", group: "Essentials", done: true },
+        { text: "Travel insurance details", group: "Essentials", done: true },
+        { text: "Portable charger", group: "Essentials", done: false },
+        { text: "Daily medication", group: "Essentials", done: false },
+        { text: "Comfortable walking shoes", group: "Clothing", done: true },
+        { text: "Light rain jacket", group: "Clothing", done: false },
+        { text: "A few layers for evenings", group: "Clothing", done: false },
+        { text: "Day bag", group: "Clothing", done: false },
+        { text: "Phone & charging cable", group: "Tech", done: true },
+        { text: "Universal travel adapter", group: "Tech", done: false },
+        { text: "Headphones", group: "Tech", done: false },
+        { text: "Download offline maps", group: "Tech", done: false }
+      ],
+      expenses: [
+        { title: "Hotel deposit", category: "Stay", amount: 420 },
+        { title: "Flight tickets", category: "Transport", amount: 680 },
+        { title: "Ghibli Museum tickets", category: "Activities", amount: 54 },
+        { title: "Pocket Wi-Fi", category: "Other", amount: 38 }
+      ],
+      stays: [],
+      meals: []
+    };
+    let data = structuredClone(seed);
+    let currentUser = null;
+    let lastRevision = "0";
+    let registerMode = false;
+    let syncTimer = null;
+    let selectedDay = "";
+    let pendingPlans = [];
+    let toastTimer;
+    const $ = (selector, root = document) => root.querySelector(selector);
+    const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+    const api = async (path, method = "GET", payload) => {
+      const options = { method, credentials: "same-origin", headers: {} };
+      if (payload !== undefined) {
+        options.headers["Content-Type"] = "application/json";
+        options.body = JSON.stringify(payload);
+      }
+      const response = await fetch(path, options);
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || `Request failed (${response.status})`);
+      return result;
+    };
+    const safe = (value) => String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+    const destinationThemes = [
+      { id: "great-wall", label: "GREAT WALL OF CHINA", wonder: "great-wall", places: ["great wall", "china", "beijing"] },
+      { id: "petra", label: "PETRA", wonder: "petra", places: ["petra", "jordan", "wadi musa"] },
+      { id: "colosseum", label: "COLOSSEUM", wonder: "colosseum", places: ["colosseum", "rome", "italy"] },
+      { id: "chichen-itza", label: "CHICHEN ITZA", wonder: "chichen-itza", places: ["chichen itza", "yucatan", "mexico"] },
+      { id: "machu-picchu", label: "MACHU PICCHU", wonder: "machu-picchu", places: ["machu picchu", "cusco", "peru"] },
+      { id: "taj-mahal", label: "TAJ MAHAL", wonder: "taj-mahal", places: ["taj mahal", "agra", "india"] },
+      { id: "christ-redeemer", label: "CHRIST THE REDEEMER", wonder: "christ-redeemer", places: ["christ the redeemer", "rio de janeiro", "rio", "brazil"] },
+      { id: "japan", label: "JAPAN & EAST ASIA", places: ["japan", "tokyo", "kyoto", "osaka", "hokkaido", "south korea", "seoul", "taiwan"] },
+      { id: "europe", label: "EUROPE", places: ["europe", "france", "paris", "spain", "barcelona", "greece", "athens", "portugal", "london", "united kingdom", "uk", "ireland", "germany", "netherlands", "amsterdam", "austria"] },
+      { id: "tropical", label: "TROPICAL COAST", places: ["maldives", "bali", "thailand", "phuket", "fiji", "hawaii", "caribbean", "seychelles", "indonesia", "philippines", "vietnam", "malaysia", "cambodia", "sri lanka", "australia", "sydney", "melbourne"] },
+      { id: "alpine", label: "MOUNTAIN & NORTHERN ESCAPE", places: ["nepal", "himalaya", "switzerland", "swiss alps", "alps", "patagonia", "new zealand", "iceland", "reykjavik", "norway", "sweden", "finland", "greenland"] },
+      { id: "desert", label: "DESERT SUN", places: ["egypt", "cairo", "morocco", "marrakech", "dubai", "united arab emirates", "sahara", "oman", "saudi arabia", "israel"] },
+      { id: "savanna", label: "WILD LANDSCAPES", places: ["africa", "kenya", "tanzania", "serengeti", "south africa", "botswana", "safari"] },
+      { id: "forest", label: "FOREST TRAILS", places: ["amazon", "costa rica", "borneo", "congo"] },
+      { id: "americas", label: "AMERICAS", places: ["america", "united states", "usa", "canada", "new york", "california", "los angeles", "toronto", "vancouver", "mexico", "peru", "brazil", "argentina", "chile"] },
+      { id: "world", label: "WORLDWIDE", places: [] }
+    ];
+    const getDestinationTheme = (destination) => {
+      const place = String(destination || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      return destinationThemes.find((theme) => theme.places.some((name) => place.includes(name))) || destinationThemes[destinationThemes.length - 1];
+    };
+    const syncWonderPanorama = () => {
+      const hero = $(".hero");
+      const panorama = $(".wonder-panorama");
+      if (window.matchMedia("(max-width: 720px)").matches) {
+        const centers = { "great-wall": 106, petra: 249, colosseum: 500, "chichen-itza": 700, "machu-picchu": 900, "taj-mahal": 1100, "christ-redeemer": 1300 };
+        const width = 460;
+        const center = centers[hero.dataset.wonder] || 700;
+        const left = Math.min(1400 - width, Math.max(0, center - width / 2));
+        panorama.setAttribute("viewBox", `${left} 0 ${width} 300`);
+      } else {
+        const bounds = hero.getBoundingClientRect();
+        const ratio = bounds.width && bounds.height ? bounds.width / bounds.height : 1400 / 300;
+        const height = Math.max(300, 1400 / ratio);
+        panorama.setAttribute("viewBox", `0 ${(300 - height) / 2} 1400 ${height}`);
+      }
+    };
+    const money = (value, currencyOverride) => {
+      const currentCurrency = data && data.trip && data.trip.currency;
+      const currency = ["INR", "USD", "EUR", "GBP"].includes(currencyOverride || currentCurrency) ? (currencyOverride || currentCurrency) : "USD";
+      return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(value);
+    };
+    const localDate = (iso) => {
+      const [year, month, day] = iso.split("-").map(Number);
+      return new Date(year, month - 1, day);
+    };
+    const addDaysToIso = (iso, days) => {
+      const date = localDate(iso);
+      date.setDate(date.getDate() + days);
+      return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+    };
+    const themeSuggestions = (destination, interests) => {
+      const options = interests.length ? interests : ["Local highlights"];
+      const suggestions = options.map((interest) => {
+        if (interest.includes("Nature")) return { title: `Spend time outdoors near ${destination}`, kind: "Explore" };
+        if (interest.includes("Food")) return { title: `Try local flavors in ${destination}`, kind: "Food" };
+        if (interest.includes("History")) return { title: `Discover the history of ${destination}`, kind: "Culture" };
+        if (interest.includes("Shopping")) return { title: `Browse local shops and markets in ${destination}`, kind: "Explore" };
+        if (interest.includes("Rest")) return { title: `Leave room to unwind in ${destination}`, kind: "Rest" };
+        if (interest.includes("Culture")) return { title: `Explore a cultural highlight in ${destination}`, kind: "Culture" };
+        return { title: `Choose a local highlight in ${destination}`, kind: "Explore" };
+      });
+      return suggestions;
+    };
+    const buildPlan = (preferences, planId) => {
+      const { destination, origin, start, days, travelers, budget, transportation, currency, hotelPreference, foodPreference, ageCategories, interests, notes } = preferences;
+      const suggestions = themeSuggestions(destination, interests);
+      const activities = [];
+      for (let day = 0; day < days; day += 1) {
+        const date = addDaysToIso(start, day);
+        const add = (time, title, place, kind) => activities.push({ date, time, title, place, kind });
+        if (days === 1) {
+          add("Flexible", "Arrival and get oriented", `${destination} · confirm arrival details`, "Transport");
+          add("Flexible", planId === "explore" ? suggestions[0].title : `Take an easy first look around ${destination}`, "Optional · fit around your arrival", planId === "explore" ? suggestions[0].kind : "Explore");
+          add("Flexible", "Return journey · confirm schedule", `${destination} to ${origin}`, "Transport");
+        } else if (day === 0) {
+          add("Flexible", "Arrive, settle in, and get oriented", `${destination} · allow time for check-in`, "Transport");
+          if (planId === "explore") add("Flexible", suggestions[0].title, "Optional · fit around your arrival", suggestions[0].kind);
+        } else if (day === days - 1) {
+          add("Morning", planId === "explore" ? suggestions[(day - 1) % suggestions.length].title : `Enjoy a relaxed final morning in ${destination}`, "Keep plans flexible before departure", planId === "explore" ? suggestions[(day - 1) % suggestions.length].kind : "Rest");
+          add("Flexible", "Return journey · confirm schedule", `${destination} to ${origin}`, "Transport");
+        } else {
+          const first = suggestions[(day - 1) % suggestions.length];
+          add("Morning", first.title, `${destination} · check local options and opening times`, first.kind);
+          if (planId === "explore") {
+            const second = suggestions[day % suggestions.length];
+            add("Afternoon", second.title, `${destination} · allow time to travel between activities`, second.kind);
+          } else {
+            add("Afternoon", `Free time for a meal, rest, or your own discoveries in ${destination}`, "Keep this part of the day flexible", "Rest");
+          }
+        }
+      }
+      return {
+        id: planId,
+        title: planId === "gentle" ? "A gentler pace" : "Explore a little more",
+        summary: planId === "gentle"
+          ? "One suggested highlight on full days, with open space for rest and spontaneous discoveries."
+          : "More suggested activities on full days, while keeping arrival and return plans flexible.",
+        activities,
+        trip: {
+          origin, destination, start, end: addDaysToIso(start, days - 1), days, travelers, budget,
+          currency, transportation, hotelPreference, foodPreference, ageCategories, interests,
+          notes, departure: `${transportation} · details to confirm`, return: `${transportation} · details to confirm`,
+          selectedPlan: planId
+        }
+      };
+    };
+    const renderPlanOptions = (plans) => {
+      $("#plan-options").innerHTML = plans.map((plan) => {
+        const days = [];
+        for (let index = 0; index < plan.trip.days; index += 1) {
+          if (index >= 5) break;
+          const date = addDaysToIso(plan.trip.start, index);
+          const items = plan.activities.filter((item) => item.date === date).map((item) => item.title);
+          days.push(`<div class="plan-day"><strong>Day ${index + 1} · ${safe(formatDate(date))}</strong><span>${items.map(safe).join(" · ")}</span></div>`);
+        }
+        if (plan.trip.days > 5) days.push(`<div class="plan-day"><span>Plus ${plan.trip.days - 5} more days in your saved itinerary.</span></div>`);
+        return `<article class="plan-card"><h2>${safe(plan.title)}</h2><p>${safe(plan.summary)}</p><div class="plan-meta"><strong>${safe(money(plan.trip.budget, plan.trip.currency))}</strong> target total · ${plan.trip.travelers} traveler${plan.trip.travelers === 1 ? "" : "s"}<br>${safe(plan.trip.transportation)} · ${safe(plan.trip.hotelPreference)}<br>${safe(plan.trip.foodPreference)} · ${safe(durationLabel(plan.trip.days))}</div><div class="plan-days">${days.join("")}</div><button class="button button-primary" type="button" data-choose-plan="${safe(plan.id)}">Choose this outline</button></article>`;
+      }).join("");
+    };
+    const formatDate = (iso, options = { month: "short", day: "numeric" }) => localDate(iso).toLocaleDateString("en-US", options);
+    const timeValue = (value) => {
+      const match = String(value).match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+      if (!match) return 0;
+      let hour = Number(match[1]);
+      if (match[3]) hour = (hour % 12) + (match[3].toUpperCase() === "PM" ? 12 : 0);
+      return hour * 60 + Number(match[2]);
+    };
+    const compareActivityTime = (first, second) => timeValue(first.time) - timeValue(second.time);
+    const tripDays = () => {
+      const dates = [];
+      const start = localDate(data.trip.start);
+      const end = localDate(data.trip.end);
+      for (let date = new Date(start); date <= end && dates.length < 60; date.setDate(date.getDate() + 1)) {
+        dates.push([date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-"));
+      }
+      return dates;
+    };
+    const tripLength = () => Number(data.trip.days) || Math.max(1, Math.round((localDate(data.trip.end) - localDate(data.trip.start)) / 86400000) + 1);
+    const durationLabel = (days) => `${days} day${Number(days) === 1 ? "" : "s"}`;
+    const spent = () => data.expenses.reduce((total, item) => total + Number(item.amount || 0), 0);
+    const showToast = (message) => {
+      const toast = $("#toast");
+      toast.textContent = message;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 2400);
+    };
+    const save = async () => {
+      render();
+      try {
+        const result = await api("/api/trip", "PUT", { trip: data });
+        lastRevision = String(result.updated_at);
+        return result;
+      } catch (error) {
+        console.error("Could not save trip:", error);
+        showToast(`Could not save changes: ${error.message}`);
+        return null;
+      }
+    };
+    const renderJourney = (target) => {
+      const firstDay = formatDate(data.trip.start, { weekday: "short", month: "short", day: "numeric" });
+      const lastDay = formatDate(data.trip.end, { weekday: "short", month: "short", day: "numeric" });
+      target.innerHTML = `
+        <div class="journey-row"><div class="journey-line"><span class="journey-dot"></span></div><div class="journey-copy"><strong>Depart ${safe(data.trip.origin)} · ${safe(firstDay)}</strong><span>${safe(data.trip.departure || "Add departure details")}</span></div></div>
+        <div class="journey-row"><div class="journey-line"><span class="journey-dot"></span></div><div class="journey-copy"><strong>Arrive ${safe(data.trip.destination)}</strong><span>The start of your ${tripLength()}-day adventure</span></div></div>
+        <div class="journey-row"><div class="journey-line"><span class="journey-dot"></span></div><div class="journey-copy"><strong>Return home · ${safe(lastDay)}</strong><span>${safe(data.trip.return || "Add return details")} · Until next time</span></div></div>`;
+    };
+    const renderOverviewActivities = () => {
+      const list = data.activities.slice().sort((a, b) => a.date.localeCompare(b.date) || compareActivityTime(a, b)).slice(0, 3);
+      if (!list.length) {
+        $("#overview-itinerary").innerHTML = '<div class="empty-state">Your itinerary is wide open. Add a little something to look forward to.</div>';
+        return;
+      }
+      const date = list[0].date;
+      $("#overview-itinerary").innerHTML = `
+        <div class="day-heading"><span class="day-num">${safe(formatDate(date, { day: "numeric" }))}</span><div class="day-copy"><strong>${safe(formatDate(date, { weekday: "long", month: "long", day: "numeric" }))}</strong><span>A lovely day in ${safe(data.trip.destination.split(",")[0])}</span></div></div>
+        <div class="activity-list">${list.map((item) => `<div class="activity"><span class="activity-time">${safe(item.time)}</span><span class="activity-marker"></span><div class="activity-info"><strong>${safe(item.title)}</strong><span>${safe(item.place)}</span></div><span class="activity-kind">${safe(item.kind)}</span></div>`).join("")}</div>`;
+    };
+    const renderPackingPreview = () => {
+      const checked = data.packing.filter((item) => item.done).length;
+      const total = data.packing.length;
+      $("#packing-count").textContent = `${checked} / ${total}`;
+      $("#packing-progress").style.width = `${total ? checked / total * 100 : 0}%`;
+      $("#packing-preview").innerHTML = data.packing.slice(0, 3).map((item) => `<div class="pack-line"><span class="check ${item.done ? "done" : ""}">${item.done ? "✓" : ""}</span><span>${safe(item.text)}</span></div>`).join("");
+    };
+    const renderBudgetPreview = () => {
+      const total = Number(data.trip.budget) || 0;
+      const current = spent();
+      const remaining = Math.max(0, total - current);
+      $("#budget-spent").textContent = money(current);
+      $("#budget-total").textContent = `of ${money(total)}`;
+      $("#budget-remaining-label").textContent = money(remaining);
+      const categories = ["Stay", "Food", "Transport", "Activities", "Other"];
+      const colors = categories.map((category) => Math.max(0, data.expenses.filter((item) => item.category === category).reduce((sum, item) => sum + Number(item.amount || 0), 0)));
+      const max = Math.max(1, ...colors);
+      $("#budget-bar").innerHTML = colors.map((amount) => `<span style="width:${amount ? Math.max(9, amount / max * 100) : 0}%;opacity:${amount ? .9 : 0}"></span>`).join("");
+    };
+    const renderOverview = () => {
+      const trip = data.trip;
+      const placeTheme = getDestinationTheme(trip.destination);
+      const daysLeft = Math.ceil((localDate(trip.start) - new Date(new Date().toDateString())) / 86400000);
+      const total = Number(trip.budget) || 0;
+      document.body.dataset.placeTheme = placeTheme.id;
+      $(".hero").dataset.wonder = placeTheme.wonder || "";
+      syncWonderPanorama();
+      $("#hero-theme").textContent = placeTheme.label;
+      $("#hero-destination").textContent = trip.destination;
+      $("#hero-meta").textContent = `${formatDate(trip.start, { month: "long", day: "numeric" })} – ${formatDate(trip.end, { month: "long", day: "numeric", year: "numeric" })}  ·  ${durationLabel(tripLength())}`;
+      $("#traveler-label").textContent = `${trip.travelers} travelers`;
+      $("#days-to-go").textContent = daysLeft > 0 ? `${daysLeft} days` : daysLeft === 0 ? "Today!" : "On your trip";
+      $("#trip-length").textContent = durationLabel(tripLength());
+      $("#budget-left").textContent = money(Math.max(0, total - spent()));
+      renderOverviewActivities();
+      renderJourney($("#journey-preview"));
+      renderPackingPreview();
+      renderBudgetPreview();
+    };
+    const renderItinerary = () => {
+      const days = tripDays();
+      if (!days.includes(selectedDay)) selectedDay = days[0] || data.trip.start;
+      $("#day-tabs").innerHTML = days.map((date, index) => `<button class="day-tab ${date === selectedDay ? "active" : ""}" data-date="${safe(date)}"><strong>Day ${index + 1}</strong><span>${safe(formatDate(date, { weekday: "short", month: "short", day: "numeric" }))}</span></button>`).join("");
+      $("#itinerary-day-title").textContent = formatDate(selectedDay, { weekday: "long", month: "long", day: "numeric" });
+      $("#itinerary-day-subtitle").textContent = `Day ${Math.max(1, days.indexOf(selectedDay) + 1)} of ${tripLength()}`;
+      const activities = data.activities.map((item, index) => ({ ...item, index })).filter((item) => item.date === selectedDay).sort(compareActivityTime);
+      $("#day-activities").innerHTML = activities.length ? `<div class="activity-list">${activities.map((item) => `<div class="activity"><span class="activity-time">${safe(item.time)}</span><span class="activity-marker"></span><div class="activity-info"><strong>${safe(item.title)}</strong><span>${safe(item.place)}</span></div><span class="activity-kind">${safe(item.kind)}</span><button class="text-link" type="button" data-remove-activity="${item.index}">Remove</button></div>`).join("")}</div>` : '<div class="empty-state">Nothing planned yet. Keep the day open or add a new activity.</div>';
+      renderJourney($("#journey-detail"));
+    };
+    const renderPacking = () => {
+      const groups = ["Essentials", "Clothing", "Tech", ...new Set(data.packing.map((item) => item.group).filter((group) => !["Essentials", "Clothing", "Tech"].includes(group)))];
+      const checked = data.packing.filter((item) => item.done).length;
+      $("#packing-summary").textContent = `${checked} of ${data.packing.length} packed`;
+      $("#packing-groups").innerHTML = groups.map((group) => {
+        const items = data.packing.map((item, index) => ({ ...item, index })).filter((item) => item.group === group);
+        if (!items.length) return "";
+        return `<section class="packing-group"><h3>${safe(group)} <span style="color:#98a29b;font-weight:500">· ${items.filter((item) => item.done).length}/${items.length}</span></h3>${items.map((item) => `<div class="pack-line"><button type="button" data-pack-index="${item.index}" aria-pressed="${item.done}"><span class="check ${item.done ? "done" : ""}">${item.done ? "✓" : ""}</span><span class="${item.done ? "packed" : ""}">${safe(item.text)}</span></button></div>`).join("")}</section>`;
+      }).join("");
+    };
+    const renderBudget = () => {
+      const total = Number(data.trip.budget) || 0;
+      const current = spent();
+      const remaining = Math.max(0, total - current);
+      $("#budget-summary").innerHTML = `<div class="budget-stat"><span>Trip budget</span><strong>${money(total)}</strong></div><div class="budget-stat"><span>Spent so far</span><strong>${money(current)}</strong></div><div class="budget-stat"><span>Left to enjoy</span><strong>${money(remaining)}</strong></div>`;
+      const icons = { Stay: "⌂", Food: "◉", Transport: "✈", Activities: "✦", Other: "＋" };
+      $("#expense-list").innerHTML = data.expenses.length ? data.expenses.slice().reverse().map((item) => `<div class="expense-row"><span class="expense-icon">${icons[item.category] || "＋"}</span><div class="expense-copy"><strong>${safe(item.title)}</strong><span>${safe(item.category)} · Added to your trip</span></div><span class="expense-amount">${money(Number(item.amount))}</span></div>`).join("") : '<div class="empty-state">No expenses yet. Add one whenever you book or buy something.</div>';
+    };
+    const renderStayMeals = () => {
+      $("#stays-list").innerHTML = data.stays.length ? data.stays.map((stay, index) => {
+        const website = stay.website ? safe(stay.website) : "";
+        return `<div class="stay-entry"><div class="entry-title-row"><strong>${safe(stay.name)}</strong><button class="text-link" type="button" data-remove-stay="${index}">Remove</button></div><span>${safe(stay.location || "Location not added")}</span><span>${safe(formatDate(stay.checkIn))} – ${safe(formatDate(stay.checkOut))}${stay.nightlyRate ? ` · ${money(Number(stay.nightlyRate))}/night` : ""}</span><span class="status-tag">${safe(stay.status)}</span>${website ? `<span><a href="${website}" target="_blank" rel="noopener noreferrer">Open booking link ↗</a></span>` : ""}${stay.notes ? `<span>${safe(stay.notes)}</span>` : ""}</div>`;
+      }).join("") : '<div class="empty-state">Add a hotel, rental, or place you are considering.</div>';
+      $("#meals-list").innerHTML = data.meals.length ? data.meals.map((meal, index) => ({ ...meal, index })).sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time)).map((meal) => `<div class="meal-entry"><div class="entry-title-row"><strong>${safe(meal.meal)} · ${safe(meal.venue)}</strong><button class="text-link" type="button" data-remove-meal="${meal.index}">Remove</button></div><span>${safe(formatDate(meal.date))}${meal.time ? ` · ${safe(meal.time)}` : ""}${meal.budget ? ` · ${money(Number(meal.budget))}` : ""}</span><span class="status-tag">${safe(meal.status)}</span>${meal.notes ? `<span>${safe(meal.notes)}</span>` : ""}</div>`).join("") : '<div class="empty-state">Add a meal plan, dietary note, or restaurant reservation.</div>';
+      const ageCategories = Array.isArray(data.trip.ageCategories) ? data.trip.ageCategories.join(", ") : "";
+      $("#trip-notes").innerHTML = `<div class="detail-row"><span>Outbound</span><strong>${safe(data.trip.departure || "Add travel details")}</strong></div><div class="detail-row"><span>Return</span><strong>${safe(data.trip.return || "Add travel details")}</strong></div><div class="detail-row"><span>Travelers</span><strong>${Number(data.trip.travelers)}</strong></div><div class="detail-row"><span>Transportation</span><strong>${safe(data.trip.transportation || "Not set")}</strong></div><div class="detail-row"><span>Stay preference</span><strong>${safe(data.trip.hotelPreference || "Not set")}</strong></div><div class="detail-row"><span>Food preference</span><strong>${safe(data.trip.foodPreference || "Not set")}</strong></div>${ageCategories ? `<div class="detail-row"><span>Age groups</span><strong>${safe(ageCategories)}</strong></div>` : ""}<p style="margin:12px 0 0;color:var(--muted);font-size:11px;line-height:1.6">${safe(data.trip.notes || "Add preferences, accessibility details, or other trip notes.")}</p>`;
+    };
+    const render = () => {
+      renderOverview();
+      renderItinerary();
+      renderPacking();
+      renderBudget();
+      renderStayMeals();
+    };
+    const showAuth = (message = "") => {
+      document.body.classList.remove("setup-mode");
+      document.body.classList.add("auth-mode");
+      document.body.dataset.placeTheme = "world";
+      $("#auth-error").textContent = message;
+      $("#auth-error").hidden = !message;
+    };
+    const showOnboarding = () => {
+      document.body.classList.remove("auth-mode");
+      document.body.classList.add("setup-mode");
+      document.body.dataset.placeTheme = "world";
+      $("#setup-details").hidden = false;
+      $("#plan-choice").hidden = true;
+    };
+    const setPlannerIdentity = (user) => {
+      currentUser = user;
+      document.body.classList.remove("auth-mode", "setup-mode");
+      $("#profile-email").textContent = user.email;
+      $("#profile-mode").textContent = "Private trip";
+      $("#profile-avatar").textContent = user.email.slice(0, 1).toUpperCase();
+      $("#first-name").textContent = user.email.split("@")[0];
+      $("#footer-note").textContent = "Made for the joy of getting there. Your private plans are saved to your account.";
+      $("#sign-out").hidden = false;
+    };
+    const loadPrivateTrip = async () => {
+      const session = await api("/api/auth/me");
+      if (!session.authenticated) {
+        showAuth();
+        return;
+      }
+      lastRevision = String(session.updated_at || "0");
+      setPlannerIdentity(session.user);
+      if (syncTimer) clearInterval(syncTimer);
+      if (!session.trip) {
+        showOnboarding();
+        return;
+      }
+      data = session.trip;
+      render();
+      syncTimer = setInterval(syncTrip, 5000);
+    };
+    const syncTrip = async () => {
+      if ($("#modal").open) return;
+      try {
+        const latest = await api("/api/trip");
+        if (BigInt(latest.updated_at) > BigInt(lastRevision)) {
+          data = latest.trip;
+          lastRevision = String(latest.updated_at);
+          render();
+        }
+      } catch (error) {
+        console.warn("Trip sync failed:", error.message);
+        if (error.message === "Please sign in again.") {
+          if (syncTimer) clearInterval(syncTimer);
+          showAuth("Your session expired. Please sign in again.");
+        }
+      }
+    };
+    const boot = async () => {
+      try {
+        await loadPrivateTrip();
+      } catch (error) {
+        showAuth(error.message);
+      }
+    };
+    const setAuthMode = (register) => {
+      registerMode = register;
+      $("#auth-title").textContent = register ? "Start planning together" : "Welcome back";
+      $("#auth-subtitle").textContent = register ? "Create an account to keep your private trip plans saved for your next sign-in." : "Sign in to pick up where your next adventure left off.";
+      $("#auth-submit").textContent = register ? "Create account" : "Sign in";
+      $("#auth-password").autocomplete = register ? "new-password" : "current-password";
+      $("#auth-switch").textContent = register ? "Already have an account? Sign in" : "New here? Create an account";
+      $("#auth-error").hidden = true;
+    };
+    const setView = (name) => {
+      $$(".trip-view").forEach((view) => view.classList.toggle("active", view.id === `${name}-view`));
+      $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.view === name));
+      $("#crumb-view").textContent = name.toUpperCase();
+      if (name === "itinerary") renderItinerary();
+      if (name === "packing") renderPacking();
+      if (name === "budget") renderBudget();
+      if (name === "stay") renderStayMeals();
+      if (name === "overview") syncWonderPanorama();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    const appendAssistantMessage = (text, role) => {
+      const message = document.createElement("div");
+      message.className = `assistant-message ${role}`;
+      message.textContent = text;
+      $("#assistant-messages").append(message);
+      $("#assistant-messages").scrollTop = $("#assistant-messages").scrollHeight;
+    };
+    const answerTripQuestion = (question) => {
+      const text = question.toLowerCase();
+      const trip = data.trip;
+      if (/budget|spent|expense|cost|money/.test(text)) {
+        return `Your trip budget is ${money(Number(trip.budget))}. You've recorded ${money(spent())} in expenses, leaving ${money(Math.max(0, Number(trip.budget) - spent()))}.`;
+      }
+      if (/stay|hotel|accommodation|sleep|lodging/.test(text)) {
+        if (!data.stays.length) return "You haven't added a place to stay yet. Open Stay & meals and choose “Add stay” to keep a hotel or rental option here.";
+        return `Places you've saved:\n${data.stays.map((stay) => `${stay.name} — ${stay.location || "location not added"} (${stay.status})`).join("\n")}`;
+      }
+      if (/meal|food|restaurant|diet/.test(text)) {
+        if (!data.meals.length) return "There are no meals saved yet. Add a restaurant, reservation, or dietary note in Stay & meals.";
+        return `Your meal notes:\n${data.meals.map((meal) => `${formatDate(meal.date)} · ${meal.meal} at ${meal.venue}${meal.time ? `, ${meal.time}` : ""} (${meal.status})`).join("\n")}`;
+      }
+      if (/pack|luggage|bring|checklist/.test(text)) {
+        const done = data.packing.filter((item) => item.done).length;
+        const remaining = data.packing.filter((item) => !item.done).slice(0, 5).map((item) => item.text);
+        return `You've packed ${done} of ${data.packing.length} items.${remaining.length ? ` Still on your list: ${remaining.join(", ")}${data.packing.length - done > remaining.length ? ", and more" : ""}.` : " Your list is all checked off."}`;
+      }
+      if (/flight|train|transport|departure|return|leave|arriv/.test(text)) {
+        return `You're leaving from ${trip.origin} on ${formatDate(trip.start, { weekday: "long", month: "long", day: "numeric" })}. Outbound: ${trip.departure || "not added yet"}. Return: ${trip.return || "not added yet"} on ${formatDate(trip.end, { weekday: "long", month: "long", day: "numeric" })}.`;
+      }
+      if (/date|day|long|duration|when|how many/.test(text)) {
+        return `Your trip to ${trip.destination} starts ${formatDate(trip.start, { weekday: "long", month: "long", day: "numeric", year: "numeric" })} and runs for ${durationLabel(tripLength())}, returning ${formatDate(trip.end, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}.`;
+      }
+      if (/itinerary|activity|activities|plan|do there|schedule/.test(text)) {
+        const activities = data.activities.slice().sort((a, b) => a.date.localeCompare(b.date) || compareActivityTime(a, b)).slice(0, 5);
+        return activities.length
+          ? `A few things on your itinerary:\n${activities.map((item) => `${formatDate(item.date)} · ${item.time} — ${item.title}`).join("\n")}`
+          : "Your itinerary is still open. Visit Itinerary to add the places and activities you'd like to remember.";
+      }
+      if (/book|reserve|reservation|booking/.test(text)) {
+        return "I can keep your stay and meal options organized, but I can't place bookings or confirm live availability. Add a provider's booking link and status in Stay & meals, then verify availability and terms directly with them.";
+      }
+      if (/note|preference|accessib|dietary|summary|summari|trip/.test(text)) {
+        return `You're planning ${durationLabel(tripLength())} in ${trip.destination} for ${trip.travelers} traveler${Number(trip.travelers) === 1 ? "" : "s"}, with a budget of ${money(Number(trip.budget))}.${trip.notes ? ` Your notes: ${trip.notes}` : ""}`;
+      }
+      return "I can answer from your saved plan about dates, travel, budget, stays, meals, bookings, itinerary, or packing. Which part would you like to clarify?";
+    };
+    const askTripAssistant = (question) => {
+      const trimmed = question.trim();
+      if (!trimmed) return;
+      appendAssistantMessage(trimmed, "user");
+      appendAssistantMessage(answerTripQuestion(trimmed), "assistant");
+    };
+    const openModal = (title, body, onSubmit) => {
+      $("#modal-title").textContent = title;
+      $("#modal-body").innerHTML = body;
+      const form = $("#modal-body form");
+      $("#modal").showModal();
+      if (form) form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const values = Object.fromEntries(new FormData(form).entries());
+        if (onSubmit(values) !== false) $("#modal").close();
+      });
+    };
+    const openTripEditor = () => {
+      const trip = data.trip;
+      openModal("Your trip details", `<form id="trip-form">
+        <div class="form-grid"><div class="form-field"><label class="form-label" for="origin">Leaving from</label><input class="form-control" id="origin" name="origin" maxlength="160" required value="${safe(trip.origin)}"></div><div class="form-field"><label class="form-label" for="destination">Going to</label><input class="form-control" id="destination" name="destination" maxlength="160" required value="${safe(trip.destination)}"></div></div>
+        <div class="form-grid"><div class="form-field"><label class="form-label" for="start">First day of the trip</label><input class="form-control" type="date" id="start" name="start" required value="${safe(trip.start)}"></div><div class="form-field"><label class="form-label" for="days">Number of days</label><input class="form-control" type="number" min="1" max="366" id="days" name="days" required value="${tripLength()}"></div></div>
+        <p class="subheading" id="return-preview" style="margin:-3px 0 13px"></p>
+        <div class="form-grid"><div class="form-field"><label class="form-label" for="travelers">Travelers</label><input class="form-control" type="number" min="1" max="30" id="travelers" name="travelers" required value="${safe(trip.travelers)}"></div><div class="form-field"><label class="form-label" for="budget">Trip budget</label><input class="form-control" type="number" min="0" max="1000000000" step="1" id="budget" name="budget" required value="${safe(trip.budget)}"></div></div>
+        <div class="form-grid"><div class="form-field"><label class="form-label" for="currency">Budget currency</label><select class="form-control" id="currency" name="currency"><option value="INR" ${trip.currency === "INR" ? "selected" : ""}>INR — Indian Rupee</option><option value="USD" ${!trip.currency || trip.currency === "USD" ? "selected" : ""}>USD — US Dollar</option><option value="EUR" ${trip.currency === "EUR" ? "selected" : ""}>EUR — Euro</option><option value="GBP" ${trip.currency === "GBP" ? "selected" : ""}>GBP — Pound Sterling</option></select></div><div class="form-field"><label class="form-label" for="transportation">Transportation</label><input class="form-control" id="transportation" name="transportation" maxlength="60" value="${safe(trip.transportation || "")}"></div></div>
+        <div class="form-grid"><div class="form-field"><label class="form-label" for="hotelPreference">Accommodation preference</label><input class="form-control" id="hotelPreference" name="hotelPreference" maxlength="100" value="${safe(trip.hotelPreference || "")}"></div><div class="form-field"><label class="form-label" for="foodPreference">Food preference</label><input class="form-control" id="foodPreference" name="foodPreference" maxlength="100" value="${safe(trip.foodPreference || "")}"></div></div>
+        <div class="form-grid"><div class="form-field"><label class="form-label" for="departure">Outbound details</label><input class="form-control" id="departure" name="departure" maxlength="160" value="${safe(trip.departure)}" placeholder="Flight, train, time…"></div><div class="form-field"><label class="form-label" for="return">Return details</label><input class="form-control" id="return" name="return" maxlength="160" value="${safe(trip.return)}" placeholder="Flight, train, time…"></div></div>
+        <div class="form-field"><label class="form-label" for="notes">Preferences & other trip notes</label><textarea class="form-control" id="notes" name="notes" maxlength="1000" rows="3" style="height:auto;padding:10px 11px;resize:vertical">${safe(trip.notes || "")}</textarea></div>
+        <div class="modal-actions"><button type="button" class="button button-outline" data-cancel>Cancel</button><button type="submit" class="button button-primary">Save trip</button></div></form>`, (values) => {
+          const days = Number(values.days);
+          const end = addDaysToIso(values.start, days - 1);
+          const hasOutOfRangeItems = data.activities.some((item) => item.date < values.start || item.date > end)
+            || data.meals.some((item) => item.date < values.start || item.date > end)
+            || data.stays.some((item) => item.checkIn < values.start || item.checkOut > end);
+          if (hasOutOfRangeItems) {
+            showToast("Remove or reschedule existing activities, meals, or stays before shortening these dates.");
+            return false;
+          }
+          data.trip = { ...data.trip, ...values, days, end, travelers: Number(values.travelers), budget: Number(values.budget) };
+          save();
+          showToast("Trip details saved");
+        });
+      $("[data-cancel]").addEventListener("click", () => $("#modal").close());
+      const updateReturnPreview = () => {
+        const start = $("#start").value;
+        const days = Number($("#days").value);
+        $("#return-preview").textContent = start && days > 0 ? `Expected return date: ${formatDate(addDaysToIso(start, days - 1), { weekday: "long", month: "long", day: "numeric", year: "numeric" })}` : "";
+      };
+      $("#start").addEventListener("change", updateReturnPreview);
+      $("#days").addEventListener("input", updateReturnPreview);
+      updateReturnPreview();
+    };
+    const openActivityEditor = () => {
+      openModal("Add an activity", `<form id="activity-form">
+        <div class="form-field"><label class="form-label" for="activity-title">What are you doing?</label><input class="form-control" id="activity-title" name="title" maxlength="300" placeholder="A place, a meal, a little adventure…" required></div>
+        <div class="form-field"><label class="form-label" for="place">Where?</label><input class="form-control" id="place" name="place" maxlength="300" placeholder="Add a location or a note"></div>
+        <div class="form-grid"><div class="form-field"><label class="form-label" for="activity-date">Date</label><select class="form-control" id="activity-date" name="date">${tripDays().map((date, index) => `<option value="${safe(date)}" ${date === selectedDay ? "selected" : ""}>Day ${index + 1} · ${safe(formatDate(date))}</option>`).join("")}</select></div><div class="form-field"><label class="form-label" for="time">Time</label><input class="form-control" id="time" name="time" type="time" value="10:00" required></div></div>
+        <div class="form-field"><label class="form-label" for="kind">Type</label><select class="form-control" id="kind" name="kind"><option>Explore</option><option>Food</option><option>Culture</option><option>Transport</option><option>Stay</option></select></div>
+        <div class="modal-actions"><button type="button" class="button button-outline" data-cancel>Cancel</button><button type="submit" class="button button-primary">Add to itinerary</button></div></form>`, (values) => {
+          const [hour, minute] = values.time.split(":").map(Number);
+          const time = new Date(2000, 0, 1, hour, minute).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+          data.activities.push({ ...values, time, place: values.place || data.trip.destination });
+          selectedDay = values.date;
+          save();
+          showToast("Added to your itinerary");
+        });
+      $("[data-cancel]").addEventListener("click", () => $("#modal").close());
+    };
+    const openExpenseEditor = () => {
+      openModal("Add an expense", `<form id="expense-form">
+        <div class="form-field"><label class="form-label" for="expense-title">What was it for?</label><input class="form-control" id="expense-title" name="title" maxlength="300" placeholder="e.g. Dinner in Gion" required></div>
+        <div class="form-grid"><div class="form-field"><label class="form-label" for="amount">Amount (USD)</label><input class="form-control" id="amount" name="amount" type="number" min="0.01" max="1000000000" step="0.01" placeholder="0.00" required></div><div class="form-field"><label class="form-label" for="category">Category</label><select class="form-control" id="category" name="category"><option>Food</option><option>Stay</option><option>Transport</option><option>Activities</option><option>Other</option></select></div></div>
+        <div class="modal-actions"><button type="button" class="button button-outline" data-cancel>Cancel</button><button type="submit" class="button button-primary">Save expense</button></div></form>`, (values) => {
+          data.expenses.push({ title: values.title, category: values.category, amount: Number(values.amount) });
+          save();
+          showToast("Expense added");
+        });
+      $("[data-cancel]").addEventListener("click", () => $("#modal").close());
+    };
+    const openStayEditor = () => {
+      openModal("Add a place to stay", `<form id="stay-form">
+        <div class="form-field"><label class="form-label" for="stay-name">Hotel, rental, or place</label><input class="form-control" id="stay-name" name="name" maxlength="160" placeholder="Name of the accommodation" required></div>
+        <div class="form-field"><label class="form-label" for="stay-location">Address or area</label><input class="form-control" id="stay-location" name="location" maxlength="200" placeholder="Neighbourhood, city, or street"></div>
+        <div class="form-grid"><div class="form-field"><label class="form-label" for="check-in">Check-in</label><input class="form-control" type="date" id="check-in" name="checkIn" value="${safe(data.trip.start)}" required></div><div class="form-field"><label class="form-label" for="check-out">Check-out</label><input class="form-control" type="date" id="check-out" name="checkOut" value="${safe(data.trip.end)}" required></div></div>
+        <div class="form-grid"><div class="form-field"><label class="form-label" for="nightly-rate">Price per night (USD)</label><input class="form-control" type="number" min="0" step="0.01" id="nightly-rate" name="nightlyRate" placeholder="Optional"></div><div class="form-field"><label class="form-label" for="stay-status">Booking status</label><select class="form-control" id="stay-status" name="status"><option>Considering</option><option>Shortlisted</option><option>Booked</option></select></div></div>
+        <div class="form-field"><label class="form-label" for="stay-website">Booking or information link</label><input class="form-control" type="url" id="stay-website" name="website" maxlength="500" placeholder="https://…"></div>
+        <div class="form-field"><label class="form-label" for="stay-notes">Notes</label><input class="form-control" id="stay-notes" name="notes" maxlength="300" placeholder="Confirmation reminders, amenities, etc."></div>
+        <div class="modal-actions"><button type="button" class="button button-outline" data-cancel>Cancel</button><button type="submit" class="button button-primary">Save stay</button></div></form>`, (values) => {
+          if (values.checkOut <= values.checkIn) {
+            showToast("Check-out must be after check-in.");
+            return false;
+          }
+          data.stays.push({ ...values, nightlyRate: Number(values.nightlyRate || 0) });
+          save();
+          showToast("Stay added to your trip");
+        });
+      $("[data-cancel]").addEventListener("click", () => $("#modal").close());
+    };
+    const openMealEditor = () => {
+      openModal("Add a meal or reservation", `<form id="meal-form">
+        <div class="form-grid"><div class="form-field"><label class="form-label" for="meal-date">Date</label><select class="form-control" id="meal-date" name="date">${tripDays().map((day, index) => `<option value="${safe(day)}">Day ${index + 1} · ${safe(formatDate(day))}</option>`).join("")}</select></div><div class="form-field"><label class="form-label" for="meal-type">Meal</label><select class="form-control" id="meal-type" name="meal"><option>Breakfast</option><option>Lunch</option><option selected>Dinner</option><option>Snack</option></select></div></div>
+        <div class="form-field"><label class="form-label" for="meal-venue">Restaurant or meal note</label><input class="form-control" id="meal-venue" name="venue" maxlength="160" placeholder="Restaurant name or dietary plan" required></div>
+        <div class="form-grid"><div class="form-field"><label class="form-label" for="meal-time">Time</label><input class="form-control" type="time" id="meal-time" name="time"></div><div class="form-field"><label class="form-label" for="meal-budget">Estimated cost (USD)</label><input class="form-control" type="number" min="0" step="0.01" id="meal-budget" name="budget" placeholder="Optional"></div></div>
+        <div class="form-grid"><div class="form-field"><label class="form-label" for="meal-status">Status</label><select class="form-control" id="meal-status" name="status"><option>Planned</option><option>Reserved</option></select></div><div class="form-field"><label class="form-label" for="meal-notes">Notes / dietary needs</label><input class="form-control" id="meal-notes" name="notes" maxlength="300" placeholder="Optional"></div></div>
+        <div class="modal-actions"><button type="button" class="button button-outline" data-cancel>Cancel</button><button type="submit" class="button button-primary">Save meal</button></div></form>`, (values) => {
+          const [hour, minute] = (values.time || "").split(":");
+          const time = values.time ? new Date(2000, 0, 1, Number(hour), Number(minute)).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "";
+          data.meals.push({ ...values, time, budget: Number(values.budget || 0) });
+          save();
+          showToast("Meal added to your plan");
+        });
+      $("[data-cancel]").addEventListener("click", () => $("#modal").close());
+    };
+    $("#today-label").textContent = new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+    const today = new Date();
+    $("#setup-start").value = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, "0"), String(today.getDate()).padStart(2, "0")].join("-");
+    window.addEventListener("resize", syncWonderPanorama);
+    $$(".nav-item").forEach((item) => item.addEventListener("click", () => setView(item.dataset.view)));
+    $$("[data-go]").forEach((item) => item.addEventListener("click", () => setView(item.dataset.go)));
+    $("#view-itinerary").addEventListener("click", () => setView("itinerary"));
+    $("#edit-trip").addEventListener("click", openTripEditor);
+    $("#edit-trip-top").addEventListener("click", openTripEditor);
+    $("#edit-journey").addEventListener("click", openTripEditor);
+    $("#edit-journey-2").addEventListener("click", openTripEditor);
+    $("#add-activity").addEventListener("click", openActivityEditor);
+    $("#add-expense").addEventListener("click", openExpenseEditor);
+    $("#edit-budget").addEventListener("click", openTripEditor);
+    $("#edit-trip-stay").addEventListener("click", openTripEditor);
+    $("#add-stay").addEventListener("click", openStayEditor);
+    $("#add-meal").addEventListener("click", openMealEditor);
+    $("#assistant-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const input = $("#assistant-question");
+      askTripAssistant(input.value);
+      input.value = "";
+      input.focus();
+    });
+    $(".assistant-quick").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-prompt]");
+      if (button) askTripAssistant(button.dataset.prompt);
+    });
+    $("#auth-switch").addEventListener("click", () => setAuthMode(!registerMode));
+    $("#setup-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const formData = new FormData(form);
+      const ageCategories = formData.getAll("ageCategories");
+      const error = $("#setup-error");
+      if (!ageCategories.length) {
+        error.textContent = "Select at least one traveler age group.";
+        error.hidden = false;
+        return;
+      }
+      error.hidden = true;
+      const preferences = {
+        origin: String(formData.get("origin")).trim(),
+        destination: String(formData.get("destination")).trim(),
+        start: String(formData.get("start")),
+        days: Number(formData.get("days")),
+        budget: Number(formData.get("budget")),
+        currency: String(formData.get("currency")),
+        transportation: String(formData.get("transportation")),
+        travelers: Number(formData.get("travelers")),
+        hotelPreference: String(formData.get("hotelPreference")),
+        foodPreference: String(formData.get("foodPreference")),
+        ageCategories: ageCategories.map(String),
+        interests: formData.getAll("interests").map(String),
+        notes: String(formData.get("notes")).trim()
+      };
+      pendingPlans = [buildPlan(preferences, "gentle"), buildPlan(preferences, "explore")];
+      renderPlanOptions(pendingPlans);
+      $("#setup-details").hidden = true;
+      $("#plan-choice").hidden = false;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+    $("#back-to-setup").addEventListener("click", () => {
+      $("#plan-choice").hidden = true;
+      $("#setup-details").hidden = false;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+    $("#plan-options").addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-choose-plan]");
+      if (!button || !currentUser) return;
+      const plan = pendingPlans.find((candidate) => candidate.id === button.dataset.choosePlan);
+      if (!plan) return;
+      $$("#plan-options [data-choose-plan]").forEach((choice) => { choice.disabled = true; });
+      data = {
+        ...structuredClone(seed),
+        trip: structuredClone(plan.trip),
+        activities: structuredClone(plan.activities),
+        expenses: [],
+        stays: [],
+        meals: []
+      };
+      selectedDay = data.trip.start;
+      const result = await save();
+      if (!result) {
+        $$("#plan-options [data-choose-plan]").forEach((choice) => { choice.disabled = false; });
+        return;
+      }
+      setPlannerIdentity(currentUser);
+      render();
+      syncTimer = setInterval(syncTrip, 5000);
+      showToast("Your private trip outline is ready.");
+    });
+    $("#auth-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+      $("#auth-submit").disabled = true;
+      try {
+        await api(registerMode ? "/api/auth/register" : "/api/auth/login", "POST", values);
+        await loadPrivateTrip();
+      } catch (error) {
+        $("#auth-error").textContent = error.message;
+        $("#auth-error").hidden = false;
+      } finally {
+        $("#auth-submit").disabled = false;
+      }
+    });
+    $("#sign-out").addEventListener("click", async () => {
+      try {
+        await api("/api/auth/logout", "POST", {});
+        if (syncTimer) clearInterval(syncTimer);
+        currentUser = null;
+        showAuth();
+      } catch (error) {
+        showToast(`Could not sign out: ${error.message}`);
+      }
+    });
+    $("#modal-close").addEventListener("click", () => $("#modal").close());
+    $("#day-tabs").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-date]");
+      if (button) { selectedDay = button.dataset.date; renderItinerary(); }
+    });
+    $("#packing-groups").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-pack-index]");
+      if (button) {
+        const item = data.packing[Number(button.dataset.packIndex)];
+        item.done = !item.done;
+        save();
+      }
+    });
+    $("#add-pack-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const input = $("#new-pack-item");
+      const text = input.value.trim();
+      if (!text) return;
+      data.packing.push({ text, group: "Essentials", done: false });
+      input.value = "";
+      save();
+      showToast("Added to your packing list");
+    });
+    $("#day-activities").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-remove-activity]");
+      if (button) {
+        data.activities.splice(Number(button.dataset.removeActivity), 1);
+        save();
+      }
+    });
+    $("#stays-list").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-remove-stay]");
+      if (button) {
+        data.stays.splice(Number(button.dataset.removeStay), 1);
+        save();
+      }
+    });
+    $("#meals-list").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-remove-meal]");
+      if (button) {
+        data.meals.splice(Number(button.dataset.removeMeal), 1);
+        save();
+      }
+    });
+    setAuthMode(false);
+    boot();
+  </script>
+</body>
+</html>
+"""
+
+
+SESSION_COOKIE = "wayfarer_session"
+SESSION_SECONDS = 30 * 24 * 60 * 60
+PASSWORD_ROUNDS = 310_000
+MAX_REQUEST_BYTES = 1_000_000
+AUTH_ATTEMPTS = {}
+AUTH_ATTEMPTS_LOCK = threading.Lock()
+
+
+class ApiError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def database_path():
+    return os.path.abspath(
+        os.environ.get(
+            "WAYFARER_DB_PATH",
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), "wayfarer.sqlite3"),
+        )
+    )
+
+
+def connect_database():
+    connection = sqlite3.connect(database_path(), timeout=20)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    return connection
+
+
+def initialize_database():
+    path = database_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with closing(connect_database()) as connection:
+        connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                email TEXT PRIMARY KEY,
+                password_salt BLOB NOT NULL,
+                password_hash BLOB NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS sessions (
+                token_hash TEXT PRIMARY KEY,
+                user_email TEXT NOT NULL REFERENCES users(email) ON DELETE CASCADE,
+                expires_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS trips (
+                owner_email TEXT PRIMARY KEY REFERENCES users(email) ON DELETE CASCADE,
+                data_json TEXT NOT NULL,
+                share_token TEXT UNIQUE,
+                updated_at INTEGER NOT NULL
+            );
+            """
+        )
+        with connection:
+            connection.execute("UPDATE trips SET share_token = NULL")
+
+
+def validate_trip(trip):
+    if not isinstance(trip, dict):
+        raise ApiError(400, "Trip data must be an object.")
+    details = trip.get("trip")
+    if not isinstance(details, dict):
+        raise ApiError(400, "Trip details are missing.")
+    for field in ("origin", "destination", "departure", "return", "notes"):
+        value = details.get(field)
+        limit = 1000 if field == "notes" else 160
+        if not isinstance(value, str) or len(value) > limit:
+            raise ApiError(400, "Trip details contain invalid text.")
+    for field, limit in (("transportation", 60), ("hotelPreference", 100), ("foodPreference", 100)):
+        value = details.get(field, "")
+        if not isinstance(value, str) or len(value) > limit:
+            raise ApiError(400, "Trip preferences contain invalid text.")
+    if details.get("currency", "USD") not in ("INR", "USD", "EUR", "GBP"):
+        raise ApiError(400, "Choose a supported budget currency.")
+    for field, item_limit in (("ageCategories", 4), ("interests", 10)):
+        values = details.get(field, [])
+        if (
+            not isinstance(values, list)
+            or len(values) > item_limit
+            or any(not isinstance(value, str) or not value or len(value) > 100 for value in values)
+        ):
+            raise ApiError(400, "Trip preferences contain an invalid %s list." % field)
+    if details.get("selectedPlan", "") not in ("", "gentle", "explore"):
+        raise ApiError(400, "Choose one of the available draft plans.")
+    try:
+        start = date.fromisoformat(details.get("start", ""))
+        end = date.fromisoformat(details.get("end", ""))
+    except (TypeError, ValueError):
+        raise ApiError(400, "Enter valid departure and return dates.")
+    days = details.get("days")
+    if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 366:
+        raise ApiError(400, "Trip length must be between 1 and 366 days.")
+    if end < start or (end - start).days + 1 != days:
+        raise ApiError(400, "The return date must match the trip length.")
+    travelers = details.get("travelers")
+    budget = details.get("budget")
+    if isinstance(travelers, bool) or not isinstance(travelers, int) or not 1 <= travelers <= 30:
+        raise ApiError(400, "Traveler count must be between 1 and 30.")
+    if (
+        isinstance(budget, bool)
+        or not isinstance(budget, (int, float))
+        or budget < 0
+        or budget > 1_000_000_000
+        or not math.isfinite(budget)
+    ):
+        raise ApiError(400, "Budget must be a non-negative number.")
+
+    collections = (("activities", 500), ("packing", 500), ("expenses", 1000))
+    for field, limit in collections:
+        items = trip.get(field)
+        if not isinstance(items, list) or len(items) > limit:
+            raise ApiError(400, "Trip contains an invalid or oversized %s list." % field)
+        for item in items:
+            if not isinstance(item, dict):
+                raise ApiError(400, "Trip list items must be objects.")
+            if field == "activities":
+                for key in ("time", "title", "place", "kind", "date"):
+                    if not isinstance(item.get(key), str) or len(item[key]) > 300:
+                        raise ApiError(400, "An activity contains invalid text.")
+                try:
+                    activity_date = date.fromisoformat(item["date"])
+                except ValueError:
+                    raise ApiError(400, "An activity has an invalid date.")
+                if not start <= activity_date <= end:
+                    raise ApiError(400, "Activities must fall within the trip dates.")
+            elif field == "packing":
+                if not isinstance(item.get("text"), str) or len(item["text"]) > 300:
+                    raise ApiError(400, "A packing item contains invalid text.")
+                if not isinstance(item.get("group"), str) or len(item["group"]) > 80:
+                    raise ApiError(400, "A packing group contains invalid text.")
+                if not isinstance(item.get("done"), bool):
+                    raise ApiError(400, "Packing status must be checked or unchecked.")
+            else:
+                amount = item.get("amount")
+                if not isinstance(item.get("title"), str) or len(item["title"]) > 300:
+                    raise ApiError(400, "An expense contains invalid text.")
+                if not isinstance(item.get("category"), str) or len(item["category"]) > 80:
+                    raise ApiError(400, "An expense category contains invalid text.")
+                if (
+                    isinstance(amount, bool)
+                    or not isinstance(amount, (int, float))
+                    or amount < 0
+                    or amount > 1_000_000_000
+                    or not math.isfinite(amount)
+                ):
+                    raise ApiError(400, "Expense amounts must be non-negative numbers.")
+    stays = trip.get("stays")
+    if not isinstance(stays, list) or len(stays) > 100:
+        raise ApiError(400, "Trip contains an invalid or oversized stays list.")
+    for stay in stays:
+        if not isinstance(stay, dict):
+            raise ApiError(400, "Stay options must be objects.")
+        for field, limit in (("name", 160), ("location", 200), ("status", 40), ("website", 500), ("notes", 300)):
+            if not isinstance(stay.get(field), str) or len(stay[field]) > limit:
+                raise ApiError(400, "A stay option contains invalid text.")
+        try:
+            check_in = date.fromisoformat(stay.get("checkIn", ""))
+            check_out = date.fromisoformat(stay.get("checkOut", ""))
+        except (TypeError, ValueError):
+            raise ApiError(400, "A stay option has invalid dates.")
+        if not start <= check_in < check_out <= end:
+            raise ApiError(400, "Stay dates must fit within your trip.")
+        website = stay["website"]
+        if website:
+            parsed_website = urlsplit(website)
+            if parsed_website.scheme not in ("http", "https") or not parsed_website.hostname:
+                raise ApiError(400, "Stay links must use http or https.")
+        rate = stay.get("nightlyRate")
+        if isinstance(rate, bool) or not isinstance(rate, (int, float)) or rate < 0 or rate > 1_000_000_000 or not math.isfinite(rate):
+            raise ApiError(400, "Nightly rates must be non-negative numbers.")
+
+    meals = trip.get("meals")
+    if not isinstance(meals, list) or len(meals) > 500:
+        raise ApiError(400, "Trip contains an invalid or oversized meals list.")
+    for meal in meals:
+        if not isinstance(meal, dict):
+            raise ApiError(400, "Meal plans must be objects.")
+        for field, limit in (("meal", 40), ("venue", 160), ("time", 40), ("status", 40), ("notes", 300)):
+            if not isinstance(meal.get(field), str) or len(meal[field]) > limit:
+                raise ApiError(400, "A meal plan contains invalid text.")
+        try:
+            meal_date = date.fromisoformat(meal.get("date", ""))
+        except (TypeError, ValueError):
+            raise ApiError(400, "A meal plan has an invalid date.")
+        if not start <= meal_date <= end:
+            raise ApiError(400, "Meals must fall within the trip dates.")
+        amount = meal.get("budget")
+        if isinstance(amount, bool) or not isinstance(amount, (int, float)) or amount < 0 or amount > 1_000_000_000 or not math.isfinite(amount):
+            raise ApiError(400, "Meal budgets must be non-negative numbers.")
+    try:
+        encoded = json.dumps(trip, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    except (TypeError, ValueError):
+        raise ApiError(400, "Trip data could not be saved.")
+    if len(encoded.encode("utf-8")) > MAX_REQUEST_BYTES:
+        raise ApiError(413, "Trip data is too large.")
+    return encoded
+
+
+def normalize_trip(trip):
+    if not isinstance(trip, dict) or not isinstance(trip.get("trip"), dict):
+        return trip
+    details = trip["trip"]
+    if "days" not in details:
+        try:
+            details["days"] = (date.fromisoformat(details["end"]) - date.fromisoformat(details["start"])).days + 1
+        except (KeyError, TypeError, ValueError):
+            details["days"] = 1
+    details.setdefault("notes", "")
+    details.setdefault("currency", "USD")
+    details.setdefault("transportation", "")
+    details.setdefault("hotelPreference", "")
+    details.setdefault("foodPreference", "")
+    details.setdefault("ageCategories", [])
+    details.setdefault("interests", [])
+    details.setdefault("selectedPlan", "")
+    trip.setdefault("stays", [])
+    trip.setdefault("meals", [])
+    for stay in trip.get("stays", []):
+        stay.setdefault("website", "")
+        stay.setdefault("notes", "")
+        stay.setdefault("nightlyRate", 0)
+    for meal in trip.get("meals", []):
+        meal.setdefault("time", "")
+        meal.setdefault("notes", "")
+        meal.setdefault("budget", 0)
+    return trip
+
+
+class TripPlannerHandler(BaseHTTPRequestHandler):
+    def _security_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
+        if self.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() == "https":
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
+
+    def _send_json(self, status, payload, headers=None):
+        body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self._security_headers()
+        if headers:
+            for name, value in headers:
+                self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_page(self):
+        body = HTML_PAGE.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self._security_headers()
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _read_json(self):
+        if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+            raise ApiError(415, "Send data as JSON.")
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            raise ApiError(400, "Invalid request length.")
+        if length <= 0:
+            raise ApiError(400, "Request body is empty.")
+        if length > MAX_REQUEST_BYTES:
+            raise ApiError(413, "Request body is too large.")
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise ApiError(400, "Request body must be valid JSON.")
+        if not isinstance(payload, dict):
+            raise ApiError(400, "Request body must be a JSON object.")
+        return payload
+
+    def _check_origin(self):
+        origin = self.headers.get("Origin")
+        if not origin:
+            return
+        scheme = self.headers.get("X-Forwarded-Proto", "http").split(",")[0].strip().lower()
+        expected = "%s://%s" % (scheme, self.headers.get("Host", ""))
+        if origin.rstrip("/") != expected:
+            raise ApiError(403, "This request did not come from this website.")
+
+    def _session_token(self):
+        for cookie in self.headers.get("Cookie", "").split(";"):
+            name, separator, value = cookie.strip().partition("=")
+            if separator and name == SESSION_COOKIE:
+                return value
+        return ""
+
+    def _current_user(self):
+        token = self._session_token()
+        if not token:
+            return None
+        token_hash = hashlib.sha256(token.encode("ascii", "ignore")).hexdigest()
+        with closing(connect_database()) as connection:
+            row = connection.execute(
+                "SELECT user_email FROM sessions WHERE token_hash = ? AND expires_at > ?",
+                (token_hash, int(time.time())),
+            ).fetchone()
+            return row["user_email"] if row else None
+
+    def _require_user(self):
+        email = self._current_user()
+        if not email:
+            raise ApiError(401, "Please sign in again.")
+        return email
+
+    def _session_headers(self, user_email):
+        token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(token.encode("ascii")).hexdigest()
+        now = int(time.time())
+        with closing(connect_database()) as connection:
+            with connection:
+                connection.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
+                connection.execute(
+                    "INSERT INTO sessions (token_hash, user_email, expires_at) VALUES (?, ?, ?)",
+                    (token_hash, user_email, now + SESSION_SECONDS),
+                )
+        secure = "; Secure" if self.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() == "https" else ""
+        cookie = "%s=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=%d%s" % (
+            SESSION_COOKIE,
+            token,
+            SESSION_SECONDS,
+            secure,
+        )
+        return [("Set-Cookie", cookie)]
+
+    def _check_auth_rate(self):
+        now = time.time()
+        address = self.client_address[0]
+        with AUTH_ATTEMPTS_LOCK:
+            attempts = [stamp for stamp in AUTH_ATTEMPTS.get(address, []) if now - stamp < 300]
+            if len(attempts) >= 12:
+                raise ApiError(429, "Too many sign-in attempts. Please wait a few minutes.")
+            attempts.append(now)
+            AUTH_ATTEMPTS[address] = attempts
+
+    def _load_trip(self, user_email):
+        with closing(connect_database()) as connection:
+            row = connection.execute(
+                "SELECT data_json, updated_at FROM trips WHERE owner_email = ?",
+                (user_email,),
+            ).fetchone()
+        if not row:
+            return {"trip": None, "updated_at": "0"}
+        return {
+            "trip": normalize_trip(json.loads(row["data_json"])),
+            "updated_at": str(row["updated_at"]),
+        }
+
+    def _save_trip(self, user_email, trip):
+        encoded = validate_trip(trip)
+        with closing(connect_database()) as connection:
+            with connection:
+                previous = connection.execute(
+                    "SELECT updated_at FROM trips WHERE owner_email = ?", (user_email,)
+                ).fetchone()
+                revision = max(time.time_ns(), (previous["updated_at"] + 1) if previous else 0)
+                connection.execute(
+                    """
+                    INSERT INTO trips (owner_email, data_json, updated_at)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(owner_email) DO UPDATE SET
+                        data_json = excluded.data_json,
+                        updated_at = excluded.updated_at
+                    """,
+                    (user_email, encoded, revision),
+                )
+        return str(revision)
+
+    def _api_error(self, error):
+        self._send_json(error.status, {"error": str(error)})
+
+    def do_GET(self):
+        path = urlsplit(self.path).path
+        if path in ("/", "/index.html"):
+            self._send_page()
+            return
+        try:
+            if path == "/api/auth/me":
+                user = self._current_user()
+                if not user:
+                    self._send_json(200, {"authenticated": False})
+                    return
+                trip = self._load_trip(user)
+                self._send_json(
+                    200,
+                    {
+                        "authenticated": True,
+                        "user": {"email": user},
+                        "trip": trip["trip"],
+                        "updated_at": trip["updated_at"],
+                    },
+                )
+                return
+            if path == "/api/trip":
+                self._send_json(200, self._load_trip(self._require_user()))
+                return
+            self._send_json(404, {"error": "Not found."})
+        except ApiError as error:
+            self._api_error(error)
+
+    def do_POST(self):
+        path = urlsplit(self.path).path
+        try:
+            self._check_origin()
+            payload = self._read_json()
+            if path in ("/api/auth/register", "/api/auth/login"):
+                self._check_auth_rate()
+                email = payload.get("email")
+                password = payload.get("password")
+                if not isinstance(email, str) or not isinstance(password, str):
+                    raise ApiError(400, "Enter an email address and password.")
+                email = email.strip().lower()
+                if len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+                    raise ApiError(400, "Enter a valid email address.")
+                if path.endswith("/register"):
+                    if not 10 <= len(password) <= 128:
+                        raise ApiError(400, "Use a password between 10 and 128 characters.")
+                    salt = secrets.token_bytes(16)
+                    password_hash = hashlib.pbkdf2_hmac(
+                        "sha256", password.encode("utf-8"), salt, PASSWORD_ROUNDS
+                    )
+                    with closing(connect_database()) as connection:
+                        with connection:
+                            try:
+                                connection.execute(
+                                    "INSERT INTO users (email, password_salt, password_hash, created_at) VALUES (?, ?, ?, ?)",
+                                    (email, salt, password_hash, int(time.time())),
+                                )
+                            except sqlite3.IntegrityError:
+                                raise ApiError(409, "An account with that email already exists.")
+                else:
+                    with closing(connect_database()) as connection:
+                        row = connection.execute(
+                            "SELECT password_salt, password_hash FROM users WHERE email = ?",
+                            (email,),
+                        ).fetchone()
+                    candidate = b""
+                    if row and len(password) <= 128:
+                        candidate = hashlib.pbkdf2_hmac(
+                            "sha256", password.encode("utf-8"), row["password_salt"], PASSWORD_ROUNDS
+                        )
+                    if not row or not hmac.compare_digest(candidate, row["password_hash"]):
+                        raise ApiError(401, "Email or password is incorrect.")
+                self._send_json(
+                    200,
+                    {"authenticated": True, "user": {"email": email}},
+                    self._session_headers(email),
+                )
+                return
+            if path == "/api/auth/logout":
+                token = self._session_token()
+                if token:
+                    token_hash = hashlib.sha256(token.encode("ascii", "ignore")).hexdigest()
+                    with closing(connect_database()) as connection:
+                        with connection:
+                            connection.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+                self._send_json(
+                    200,
+                    {"ok": True},
+                    [("Set-Cookie", "%s=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" % SESSION_COOKIE)],
+                )
+                return
+            self._send_json(404, {"error": "Not found."})
+        except ApiError as error:
+            self._api_error(error)
+
+    def do_PUT(self):
+        path = urlsplit(self.path).path
+        try:
+            self._check_origin()
+            payload = self._read_json()
+            trip = payload.get("trip")
+            if path != "/api/trip":
+                self._send_json(404, {"error": "Not found."})
+                return
+            user = self._require_user()
+            revision = self._save_trip(user, trip)
+            self._send_json(200, {"ok": True, "updated_at": revision})
+        except ApiError as error:
+            self._api_error(error)
+
+    def log_message(self, format_string, *args):
+        print("%s - request" % self.address_string())
+
+
+def find_chrome():
+    chrome = shutil.which("chrome") or shutil.which("chrome.exe")
+    if chrome:
+        return chrome
+    for root in (
+        os.environ.get("PROGRAMFILES"),
+        os.environ.get("PROGRAMFILES(X86)"),
+        os.environ.get("LOCALAPPDATA"),
+    ):
+        if root:
+            candidate = os.path.join(root, "Google", "Chrome", "Application", "chrome.exe")
+            if os.path.isfile(candidate):
+                return candidate
+    return None
+
+
+def main():
+    initialize_database()
+    host = os.environ.get("HOST", "127.0.0.1")
+    port = int(os.environ.get("PORT", "8000"))
+    server = ThreadingHTTPServer((host, port), TripPlannerHandler)
+    local_url = "http://127.0.0.1:%s" % port
+    print("Wayfarer is running at %s" % local_url, flush=True)
+    if os.environ.get("OPEN_BROWSER", "1") != "0":
+        chrome = find_chrome()
+        if chrome:
+            try:
+                subprocess.Popen([chrome, local_url], close_fds=True)
+                print("Opened Wayfarer in Google Chrome.", flush=True)
+            except OSError as error:
+                print("Could not launch Chrome: %s. Open %s in Chrome." % (error, local_url), flush=True)
+        else:
+            print("Google Chrome was not found. Open %s in Chrome." % local_url, flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nShutting down Wayfarer.")
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

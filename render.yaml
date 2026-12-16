@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: wayfarer-trip-planner
+    runtime: python
+    plan: starter
+    region: singapore
+    buildCommand: python -m py_compile trip.py
+    startCommand: python trip.py
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: OPEN_BROWSER
+        value: "0"
+      - key: WAYFARER_DB_PATH
+        value: /var/data/wayfarer.sqlite3
+    disk:
+      name: wayfarer-data
+      mountPath: /var/data
+      sizeGB: 1

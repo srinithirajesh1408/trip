@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+wayfarer.sqlite3
+wayfarer.sqlite3-shm
+wayfarer.sqlite3-wal
+.env
