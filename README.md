@@ -27,6 +27,8 @@ app and a persistent home directory for the SQLite database, with a
 `YOUR_USERNAME.pythonanywhere.com` address. The free plan has limited CPU,
 storage, and outbound internet, so it is best for a small, low-traffic site.
 See [PythonAnywhere's current plan limits](https://www.pythonanywhere.com/pricing/).
+PythonAnywhere currently requires free users to log in and extend the site
+every month to keep it enabled.
 
 1. Create a free PythonAnywhere Beginner account and choose **Manual
    configuration** when adding a web app.
