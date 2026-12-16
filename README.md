@@ -21,6 +21,10 @@ The overview features a soft pastel Seven Wonders panorama and adjusts its
 palette and highlighted landmark to recognized trip destinations.
 The layout adapts to phones, tablets, and desktop screens, with visible keyboard
 focus and reduced-motion support.
+During a trip, Wayfarer reminds you 10 minutes before timed itinerary activities
+with an in-app alert and optional browser notification. Keep the planner open;
+reminders use your device's local timezone, and browser alerts require
+notification permission.
 
 ## Free public hosting
 

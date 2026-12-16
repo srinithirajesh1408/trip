@@ -449,7 +449,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <header class="topbar">
         <div class="crumb">MY TRIPS <span>/</span> <b id="crumb-view">OVERVIEW</b></div>
         <div class="mobile-brand"><span class="brand-mark">↗</span> wayfarer</div>
-        <div class="top-actions"><span class="today" id="today-label"></span><button class="button button-outline button-small" id="sign-out" hidden>Sign out</button><button class="icon-button" id="edit-trip-top" aria-label="Edit trip details" title="Edit trip details">✎</button></div>
+        <div class="top-actions"><span class="today" id="today-label"></span><button class="icon-button" id="enable-reminders" type="button" aria-label="Enable browser reminders" title="Enable browser reminders" hidden>🔔</button><button class="button button-outline button-small" id="sign-out" hidden>Sign out</button><button class="icon-button" id="edit-trip-top" aria-label="Edit trip details" title="Edit trip details">✎</button></div>
       </header>
       <section id="overview-view" class="trip-view active">
         <div class="page-heading"><div><h1>Good morning, <span id="first-name">traveler</span> <span aria-hidden="true">☀️</span></h1><p class="subheading">A little planning today, a lot of memories tomorrow.</p></div><button class="button button-outline" id="edit-trip">✎ &nbsp;Edit trip</button></div>
@@ -538,7 +538,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <p class="footer-note" id="footer-note">Made for the joy of getting there. Your private plans are saved to your account.</p>
       </section>
       <section id="itinerary-view" class="trip-view">
-        <div class="view-intro"><div><h2>Your itinerary</h2><p>All the little moments, from first coffee to last call.</p></div><button class="button button-primary button-small" id="add-activity">＋ Add activity</button></div>
+        <div class="view-intro"><div><h2>Your itinerary</h2><p>Reminders appear 10 minutes before scheduled visits while this page is open. Times use your device's local timezone.</p></div><button class="button button-primary button-small" id="add-activity">＋ Add activity</button></div>
         <div class="day-tabs" id="day-tabs"></div>
         <section class="card itinerary-card"><div class="card-heading"><h3 id="itinerary-day-title"></h3><span class="subheading" id="itinerary-day-subtitle"></span></div><div id="day-activities"></div></section>
         <div style="margin-top:16px" class="trip-detail-card"><div class="card-heading"><h3>Departure & return</h3><button class="text-link" id="edit-journey-2">Edit trip details</button></div><div class="journey" id="journey-detail"></div></div>
@@ -619,9 +619,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
     let lastRevision = "0";
     let registerMode = false;
     let syncTimer = null;
+    let reminderTimer = null;
     let selectedDay = "";
     let pendingPlans = [];
     let toastTimer;
+    const remindedActivities = new Set();
+    const reminderLeadTimeMs = 10 * 60 * 1000;
     const $ = (selector, root = document) => root.querySelector(selector);
     const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
     const api = async (path, method = "GET", payload) => {
@@ -1178,12 +1181,84 @@ HTML_PAGE = r"""<!DOCTYPE html>
     const tripLength = () => Number(data.trip.days) || Math.max(1, Math.round((localDate(data.trip.end) - localDate(data.trip.start)) / 86400000) + 1);
     const durationLabel = (days) => `${days} day${Number(days) === 1 ? "" : "s"}`;
     const spent = () => data.expenses.reduce((total, item) => total + Number(item.amount || 0), 0);
-    const showToast = (message) => {
+    const showToast = (message, duration = 2400) => {
       const toast = $("#toast");
       toast.textContent = message;
       toast.classList.add("show");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toast.classList.remove("show"), 2400);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), duration);
+    };
+    const updateReminderButton = () => {
+      const button = $("#enable-reminders");
+      if (typeof Notification === "undefined") {
+        button.hidden = true;
+        return;
+      }
+      button.hidden = false;
+      if (Notification.permission === "granted") {
+        button.title = "Browser reminders are enabled";
+        button.setAttribute("aria-label", button.title);
+      } else if (Notification.permission === "denied") {
+        button.title = "Browser notifications are blocked. Change this site's notification permission in your browser settings.";
+        button.setAttribute("aria-label", button.title);
+      } else {
+        button.title = "Enable browser reminders";
+        button.setAttribute("aria-label", button.title);
+      }
+    };
+    const activityStartTime = (activity) => {
+      const match = String(activity.time).match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+      if (!match) return null;
+      let hour = Number(match[1]) % 12;
+      if (match[3].toUpperCase() === "PM") hour += 12;
+      const start = localDate(activity.date);
+      start.setHours(hour, Number(match[2]), 0, 0);
+      return start.getTime();
+    };
+    const checkUpcomingActivityReminders = () => {
+      if (!currentUser) return;
+      const now = Date.now();
+      const upcoming = data.activities
+        .map((activity) => ({ activity, startsAt: activityStartTime(activity) }))
+        .filter(({ startsAt }) => startsAt !== null && startsAt >= now && startsAt - now <= reminderLeadTimeMs)
+        .sort((first, second) => first.startsAt - second.startsAt);
+      for (const { activity, startsAt } of upcoming) {
+        const key = JSON.stringify([currentUser.email, activity.date, activity.time, activity.title, activity.place]);
+        if (remindedActivities.has(key)) continue;
+        remindedActivities.add(key);
+        const minutesUntil = Math.ceil((startsAt - now) / 60000);
+        const timing = minutesUntil > 0 ? `In about ${minutesUntil} min` : "Starting now";
+        const body = `${timing} · ${activity.time} · ${activity.place}`;
+        showToast(`Coming up: ${activity.title} — ${body}`, 10000);
+        if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+          new Notification(`Upcoming: ${activity.title}`, { body });
+        }
+      }
+    };
+    const startActivityReminders = () => {
+      if (reminderTimer) clearInterval(reminderTimer);
+      checkUpcomingActivityReminders();
+      reminderTimer = setInterval(checkUpcomingActivityReminders, 15000);
+    };
+    const enableBrowserReminders = async () => {
+      if (typeof Notification === "undefined") {
+        showToast("Browser notifications are not supported here. In-app reminders still work while this page is open.");
+        return;
+      }
+      if (Notification.permission === "denied") {
+        showToast("Browser notifications are blocked. Allow them in your browser's site settings.");
+        return;
+      }
+      if (Notification.permission === "default") {
+        const permission = await Notification.requestPermission();
+        updateReminderButton();
+        if (permission !== "granted") {
+          showToast("Browser alerts are off. In-app reminders will still appear while this page is open.");
+          return;
+        }
+      }
+      updateReminderButton();
+      showToast("Browser reminders are enabled.");
     };
     const save = async () => {
       render();
@@ -1300,6 +1375,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
       renderStayMeals();
     };
     const showAuth = (message = "") => {
+      if (reminderTimer) {
+        clearInterval(reminderTimer);
+        reminderTimer = null;
+      }
       document.body.classList.remove("setup-mode");
       document.body.classList.add("auth-mode");
       document.body.dataset.placeTheme = "world";
@@ -1322,6 +1401,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       $("#first-name").textContent = user.email.split("@")[0];
       $("#footer-note").textContent = "Made for the joy of getting there. Your private plans are saved to your account.";
       $("#sign-out").hidden = false;
+      updateReminderButton();
     };
     const loadPrivateTrip = async () => {
       const session = await api("/api/auth/me");
@@ -1339,6 +1419,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       data = session.trip;
       render();
       syncTimer = setInterval(syncTrip, 5000);
+      startActivityReminders();
     };
     const syncTrip = async () => {
       if ($("#modal").open) return;
@@ -1572,6 +1653,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
       if (button) askTripAssistant(button.dataset.prompt);
     });
     $("#auth-switch").addEventListener("click", () => setAuthMode(!registerMode));
+    $("#enable-reminders").addEventListener("click", () => {
+      enableBrowserReminders().catch((error) => {
+        console.error("Could not enable browser reminders:", error);
+        showToast(`Could not enable browser reminders: ${error.message}`);
+      });
+    });
     $("#setup-form").addEventListener("submit", (event) => {
       event.preventDefault();
       const form = event.currentTarget;
@@ -1633,6 +1720,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
       setPlannerIdentity(currentUser);
       render();
       syncTimer = setInterval(syncTrip, 5000);
+      startActivityReminders();
       showToast("Your private trip outline is ready.");
     });
     $("#auth-form").addEventListener("submit", async (event) => {
