@@ -12,9 +12,11 @@ Set `PORT` to use another port. Account and trip data is stored in
 
 New accounts start with a trip questionnaire for dates, destination, transport,
 budget and currency, traveler count and age groups, accommodation, meals, and
-interests. Wayfarer then shows two editable itinerary-outline styles to choose
-from. Drafts are generated locally; they are not live searches, price quotes, or
-confirmed bookings.
+interests. Wayfarer then shows two editable itinerary styles with curated place
+suggestions for supported destinations and suggested start times. Other
+destinations get interest-based planning ideas. Suggestions are generated
+locally, not live searches, opening-hour data, price quotes, or confirmed
+bookings; check locations, travel times, and availability before going.
 The overview features a soft pastel Seven Wonders panorama and adjusts its
 palette and highlighted landmark to recognized trip destinations.
 The layout adapts to phones, tablets, and desktop screens, with visible keyboard

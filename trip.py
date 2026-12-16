@@ -385,11 +385,11 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <section class="setup-panel" id="setup-details">
         <span class="eyebrow" style="color:#56715f;border-color:#e4ebe4;background:#f4f7f3">STEP 1 OF 2</span>
         <h1>Tell us about your trip</h1>
-        <p>These details help us prepare two itinerary outlines. Your choices stay private to your account.</p>
+        <p>These details help us prepare two time-based itineraries with suggested places to visit. Your choices stay private to your account.</p>
         <form id="setup-form">
           <div class="setup-grid">
             <div class="form-field"><label class="form-label" for="setup-origin">Where are you starting?</label><input class="form-control" id="setup-origin" name="origin" maxlength="160" placeholder="City or airport" required></div>
-            <div class="form-field"><label class="form-label" for="setup-destination">Where would you like to go?</label><input class="form-control" id="setup-destination" name="destination" maxlength="160" placeholder="City, region, or country" required></div>
+            <div class="form-field"><label class="form-label" for="setup-destination">Where would you like to go?</label><input class="form-control" id="setup-destination" name="destination" maxlength="160" placeholder="City (best for place suggestions)" required></div>
             <div class="form-field"><label class="form-label" for="setup-start">First day of the trip</label><input class="form-control" type="date" id="setup-start" name="start" required></div>
             <div class="form-field"><label class="form-label" for="setup-days">Number of days</label><input class="form-control" type="number" id="setup-days" name="days" min="1" max="30" value="5" required></div>
             <div class="form-field"><label class="form-label" for="setup-budget">Total trip budget for everyone</label><input class="form-control" type="number" id="setup-budget" name="budget" min="0" max="1000000000" step="1" placeholder="Your overall target" required></div>
@@ -421,9 +421,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
       <section class="setup-panel" id="plan-choice" hidden>
         <span class="eyebrow" style="color:#56715f;border-color:#e4ebe4;background:#f4f7f3">STEP 2 OF 2</span>
         <h1>Choose your travel rhythm</h1>
-        <p>Both drafts use your trip details. Pick one to create your private itinerary; you can adjust it later.</p>
+        <p>Both drafts include suggested places and start times. Pick one to create your private itinerary; you can adjust it later.</p>
         <div class="plan-cards" id="plan-options"></div>
-        <p class="plan-warning">These are flexible planning suggestions, not live search results or booking quotes. Confirm real locations, transport schedules, prices, and availability with providers.</p>
+        <p class="plan-warning">Named attractions are curated for supported destinations; other destinations get general ideas. Start times are suggestions, not live opening-hour data. Confirm locations, travel times, prices, and availability with providers.</p>
         <button class="auth-switch" id="back-to-setup" type="button">← Edit trip details</button>
       </section>
     </div>
@@ -688,16 +688,389 @@ HTML_PAGE = r"""<!DOCTYPE html>
       date.setDate(date.getDate() + days);
       return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
     };
+    const destinationAttractions = [
+      { aliases: ["new york", "nyc"], places: [
+        ["Statue of Liberty and Ellis Island", "Liberty Island", "Landmark"],
+        ["Central Park", "Manhattan", "Nature"],
+        ["The Metropolitan Museum of Art", "Upper East Side", "Museum"],
+        ["American Museum of Natural History", "Upper West Side", "Museum"],
+        ["9/11 Memorial and Museum", "Lower Manhattan", "History"],
+        ["Brooklyn Bridge and DUMBO", "Brooklyn waterfront", "Explore"],
+        ["The High Line", "West Side", "Nature"],
+        ["Chelsea Market", "Chelsea", "Food"],
+        ["Grand Central Terminal", "Midtown Manhattan", "Landmark"],
+        ["Times Square", "Midtown Manhattan", "Landmark"]
+      ]},
+      { aliases: ["paris"], places: [
+        ["Eiffel Tower", "Champ de Mars", "Landmark"],
+        ["Louvre Museum", "1st arrondissement", "Museum"],
+        ["Notre-Dame Cathedral", "Ile de la Cite", "History"],
+        ["Musee d'Orsay", "7th arrondissement", "Museum"],
+        ["Sainte-Chapelle", "Ile de la Cite", "Culture"],
+        ["Arc de Triomphe", "Place Charles de Gaulle", "Landmark"],
+        ["Montmartre and Sacre-Coeur", "18th arrondissement", "Culture"],
+        ["Luxembourg Gardens", "6th arrondissement", "Nature"],
+        ["Seine river cruise", "Seine River", "Explore"],
+        ["Marche des Enfants Rouges", "Le Marais", "Food"]
+      ]},
+      { aliases: ["london"], places: [
+        ["Tower of London", "Tower Hill", "History"],
+        ["British Museum", "Bloomsbury", "Museum"],
+        ["Westminster Abbey", "Westminster", "History"],
+        ["National Gallery", "Trafalgar Square", "Museum"],
+        ["St Paul's Cathedral", "City of London", "Landmark"],
+        ["Hyde Park", "West London", "Nature"],
+        ["Borough Market", "Southwark", "Food"],
+        ["Tate Modern", "Bankside", "Museum"],
+        ["Covent Garden", "West End", "Shopping"],
+        ["South Bank walk", "River Thames", "Explore"]
+      ]},
+      { aliases: ["tokyo"], places: [
+        ["Senso-ji Temple", "Asakusa", "History"],
+        ["Meiji Jingu Shrine", "Shibuya", "Culture"],
+        ["Shibuya Crossing", "Shibuya", "Landmark"],
+        ["Shinjuku Gyoen National Garden", "Shinjuku", "Nature"],
+        ["Tokyo National Museum", "Ueno Park", "Museum"],
+        ["Tsukiji Outer Market", "Tsukiji", "Food"],
+        ["teamLab Planets", "Toyosu", "Museum"],
+        ["Imperial Palace East Gardens", "Chiyoda", "Nature"],
+        ["Tokyo Skytree", "Sumida", "Landmark"],
+        ["Ameya-Yokocho Market", "Ueno", "Shopping"]
+      ]},
+      { aliases: ["kyoto"], places: [
+        ["Fushimi Inari Shrine", "Fushimi", "Culture"],
+        ["Kiyomizu-dera Temple", "Higashiyama", "History"],
+        ["Arashiyama Bamboo Grove", "Arashiyama", "Nature"],
+        ["Kinkaku-ji", "Kita Ward", "History"],
+        ["Gion district", "Higashiyama", "Culture"],
+        ["Nishiki Market", "Central Kyoto", "Food"],
+        ["Nijo Castle", "Nakagyo Ward", "History"],
+        ["Philosopher's Path", "Sakyo Ward", "Nature"]
+      ]},
+      { aliases: ["rome"], places: [
+        ["Colosseum", "Monti", "History"],
+        ["Roman Forum", "Monti", "History"],
+        ["Pantheon", "Historic Centre", "Landmark"],
+        ["Trevi Fountain", "Trevi district", "Landmark"],
+        ["Vatican Museums", "Vatican City", "Museum"],
+        ["St Peter's Basilica", "Vatican City", "Culture"],
+        ["Piazza Navona", "Historic Centre", "Explore"],
+        ["Borghese Gallery and Gardens", "Villa Borghese", "Museum"],
+        ["Campo de' Fiori market", "Historic Centre", "Food"]
+      ]},
+      { aliases: ["dubai"], places: [
+        ["Burj Khalifa", "Downtown Dubai", "Landmark"],
+        ["Dubai Mall", "Downtown Dubai", "Shopping"],
+        ["Dubai Frame", "Zabeel Park", "Landmark"],
+        ["Museum of the Future", "Sheikh Zayed Road", "Museum"],
+        ["Al Fahidi Historical Neighbourhood", "Bur Dubai", "History"],
+        ["Gold Souk", "Deira", "Shopping"],
+        ["Dubai Creek abra ride", "Dubai Creek", "Explore"],
+        ["Jumeirah Mosque", "Jumeirah", "Culture"],
+        ["Spice Souk", "Deira", "Food"]
+      ]},
+      { aliases: ["singapore"], places: [
+        ["Gardens by the Bay", "Marina Bay", "Nature"],
+        ["Marina Bay Sands SkyPark", "Marina Bay", "Landmark"],
+        ["Merlion Park", "Marina Bay", "Landmark"],
+        ["National Gallery Singapore", "Civic District", "Museum"],
+        ["Chinatown", "Outram", "Culture"],
+        ["Singapore Botanic Gardens", "Tanglin", "Nature"],
+        ["Jewel Changi Airport", "Changi", "Shopping"],
+        ["Little India", "Rochor", "Culture"],
+        ["Lau Pa Sat", "Downtown Core", "Food"],
+        ["Sentosa Island", "Sentosa", "Explore"]
+      ]},
+      { aliases: ["bangkok"], places: [
+        ["Grand Palace", "Phra Nakhon", "History"],
+        ["Wat Pho", "Phra Nakhon", "Culture"],
+        ["Wat Arun", "Thonburi", "Culture"],
+        ["Chatuchak Weekend Market", "Chatuchak", "Shopping"],
+        ["Jim Thompson House", "Pathum Wan", "Museum"],
+        ["Yaowarat Road", "Chinatown", "Food"],
+        ["Chao Phraya river boat", "Chao Phraya River", "Explore"],
+        ["Lumphini Park", "Pathum Wan", "Nature"],
+        ["Erawan Shrine", "Pathum Wan", "Culture"]
+      ]},
+      { aliases: ["delhi"], places: [
+        ["Red Fort", "Old Delhi", "History"],
+        ["Qutub Minar", "Mehrauli", "Landmark"],
+        ["Humayun's Tomb", "Nizamuddin", "History"],
+        ["India Gate", "Central Delhi", "Landmark"],
+        ["Lotus Temple", "Kalkaji", "Culture"],
+        ["Jama Masjid", "Old Delhi", "Culture"],
+        ["Akshardham Temple", "East Delhi", "Culture"],
+        ["National Museum", "Central Delhi", "Museum"],
+        ["Chandni Chowk", "Old Delhi", "Food"],
+        ["Lodhi Garden", "Lodhi Road", "Nature"]
+      ]},
+      { aliases: ["jaipur"], places: [
+        ["Amber Fort", "Amer", "History"],
+        ["City Palace", "Pink City", "Museum"],
+        ["Hawa Mahal", "Pink City", "Landmark"],
+        ["Jantar Mantar", "Pink City", "History"],
+        ["Nahargarh Fort", "Aravalli Hills", "Landmark"],
+        ["Albert Hall Museum", "Ram Niwas Garden", "Museum"],
+        ["Jal Mahal viewpoint", "Man Sagar Lake", "Landmark"],
+        ["Bapu Bazaar", "Pink City", "Shopping"],
+        ["Galtaji Temple", "Khazana Walo Ka Rasta", "Culture"]
+      ]},
+      { aliases: ["agra"], places: [
+        ["Taj Mahal", "Taj Ganj", "Landmark"],
+        ["Agra Fort", "Rakabganj", "History"],
+        ["Mehtab Bagh", "Across the Yamuna", "Nature"],
+        ["Itimad-ud-Daulah's Tomb", "Moti Bagh", "History"],
+        ["Akbar's Tomb", "Sikandra", "History"],
+        ["Fatehpur Sikri", "Day trip outside Agra", "History"]
+      ]},
+      { aliases: ["mumbai", "bombay"], places: [
+        ["Gateway of India", "Colaba", "Landmark"],
+        ["Chhatrapati Shivaji Maharaj Terminus", "Fort", "History"],
+        ["Elephanta Caves", "Elephanta Island", "History"],
+        ["Marine Drive", "South Mumbai", "Explore"],
+        ["Siddhivinayak Temple", "Prabhadevi", "Culture"],
+        ["Haji Ali Dargah", "Worli", "Culture"],
+        ["Colaba Causeway", "Colaba", "Shopping"],
+        ["Kala Ghoda art district", "Fort", "Culture"],
+        ["Sanjay Gandhi National Park", "Borivali", "Nature"]
+      ]},
+      { aliases: ["goa"], places: [
+        ["Basilica of Bom Jesus", "Old Goa", "History"],
+        ["Fort Aguada", "Candolim", "History"],
+        ["Fontainhas heritage quarter", "Panjim", "Culture"],
+        ["Anjuna Flea Market", "Anjuna", "Shopping"],
+        ["Dudhsagar Falls", "Mollem", "Nature"],
+        ["Colva Beach", "South Goa", "Nature"],
+        ["Old Goa churches", "Velha Goa", "Culture"],
+        ["Spice plantation visit", "Ponda", "Explore"]
+      ]},
+      { aliases: ["udaipur"], places: [
+        ["City Palace", "Lake Pichola", "History"],
+        ["Lake Pichola boat ride", "Old City", "Explore"],
+        ["Jagdish Temple", "Old City", "Culture"],
+        ["Saheliyon-ki-Bari", "Fateh Sagar", "Nature"],
+        ["Bagore Ki Haveli Museum", "Gangaur Ghat", "Museum"],
+        ["Sajjangarh Monsoon Palace", "Bansdara Hills", "Landmark"],
+        ["Hathi Pol Bazaar", "Old City", "Shopping"],
+        ["Ambrai Ghat", "Lake Pichola", "Explore"]
+      ]},
+      { aliases: ["kochi", "cochin"], places: [
+        ["Fort Kochi waterfront", "Fort Kochi", "Explore"],
+        ["Chinese fishing nets", "Fort Kochi", "Landmark"],
+        ["Mattancherry Palace", "Mattancherry", "Museum"],
+        ["Paradesi Synagogue", "Jew Town", "History"],
+        ["Jew Town antique shops", "Mattancherry", "Shopping"],
+        ["Kerala Folklore Museum", "Thevara", "Museum"],
+        ["Marine Drive promenade", "Ernakulam", "Nature"],
+        ["Broadway Market", "Ernakulam", "Food"]
+      ]},
+      { aliases: ["varanasi", "banaras"], places: [
+        ["Dashashwamedh Ghat", "Old City", "Culture"],
+        ["Assi Ghat", "Assi", "Explore"],
+        ["Kashi Vishwanath Temple", "Vishwanath Gali", "Culture"],
+        ["Sarnath", "Day trip north of Varanasi", "History"],
+        ["Manikarnika Ghat", "Old City", "History"],
+        ["Ramnagar Fort", "Across the Ganges", "Museum"],
+        ["Banaras Hindu University", "Lanka", "Culture"],
+        ["Godowlia market", "Old City", "Shopping"]
+      ]},
+      { aliases: ["manali"], places: [
+        ["Hadimba Devi Temple", "Old Manali", "Culture"],
+        ["Manu Temple", "Old Manali", "Culture"],
+        ["Vashisht hot springs", "Vashisht", "Nature"],
+        ["Solang Valley", "North of Manali", "Nature"],
+        ["Jogini Falls trail", "Vashisht", "Outdoor"],
+        ["Naggar Castle", "Naggar", "History"],
+        ["Old Manali cafes", "Old Manali", "Food"],
+        ["Mall Road", "Central Manali", "Shopping"]
+      ]},
+      { aliases: ["chennai", "madras"], places: [
+        ["Kapaleeshwarar Temple", "Mylapore", "Culture"],
+        ["Fort St George Museum", "George Town", "History"],
+        ["Government Museum", "Egmore", "Museum"],
+        ["Marina Beach", "Triplicane", "Nature"],
+        ["San Thome Basilica", "Santhome", "History"],
+        ["DakshinaChitra", "Muttukadu", "Culture"],
+        ["Express Avenue", "Royapettah", "Shopping"],
+        ["Mylapore food walk", "Mylapore", "Food"]
+      ]},
+      { aliases: ["hyderabad"], places: [
+        ["Charminar", "Old City", "Landmark"],
+        ["Golconda Fort", "Ibrahim Bagh", "History"],
+        ["Salar Jung Museum", "Darulshifa", "Museum"],
+        ["Chowmahalla Palace", "Old City", "History"],
+        ["Mecca Masjid", "Old City", "Culture"],
+        ["Hussain Sagar Lake", "Tank Bund", "Nature"],
+        ["Laad Bazaar", "Charminar", "Shopping"],
+        ["Shilparamam", "Madhapur", "Culture"]
+      ]},
+      { aliases: ["kolkata", "calcutta"], places: [
+        ["Victoria Memorial", "Maidan", "Museum"],
+        ["Indian Museum", "Dharmatala", "Museum"],
+        ["Howrah Bridge", "Hooghly River", "Landmark"],
+        ["Dakshineswar Kali Temple", "Dakshineswar", "Culture"],
+        ["Marble Palace", "North Kolkata", "History"],
+        ["Park Street", "Central Kolkata", "Food"],
+        ["New Market", "Dharmatala", "Shopping"],
+        ["Prinsep Ghat", "Hooghly River", "Nature"]
+      ]},
+      { aliases: ["bali"], places: [
+        ["Uluwatu Temple", "Uluwatu", "Culture"],
+        ["Tanah Lot Temple", "Tabanan", "Landmark"],
+        ["Sacred Monkey Forest Sanctuary", "Ubud", "Nature"],
+        ["Tegallalang Rice Terraces", "North of Ubud", "Nature"],
+        ["Tirta Empul Temple", "Tampaksiring", "Culture"],
+        ["Ubud Art Market", "Ubud", "Shopping"],
+        ["Mount Batur viewpoint", "Kintamani", "Outdoor"],
+        ["Sanur Beach", "Sanur", "Nature"]
+      ]},
+      { aliases: ["barcelona"], places: [
+        ["Sagrada Familia", "Eixample", "Landmark"],
+        ["Park Guell", "Gracia", "Nature"],
+        ["Casa Batllo", "Passeig de Gracia", "Culture"],
+        ["Gothic Quarter", "Ciutat Vella", "History"],
+        ["Picasso Museum", "El Born", "Museum"],
+        ["Montjuic", "Sants-Montjuic", "Nature"],
+        ["La Boqueria Market", "La Rambla", "Food"],
+        ["Barceloneta Beach", "La Barceloneta", "Nature"]
+      ]},
+      { aliases: ["amsterdam"], places: [
+        ["Rijksmuseum", "Museumplein", "Museum"],
+        ["Van Gogh Museum", "Museumplein", "Museum"],
+        ["Anne Frank House", "Jordaan", "History"],
+        ["Canal cruise", "Canal Belt", "Explore"],
+        ["Vondelpark", "South Amsterdam", "Nature"],
+        ["Jordaan neighbourhood", "Central Amsterdam", "Culture"],
+        ["Albert Cuyp Market", "De Pijp", "Food"],
+        ["Bloemenmarkt", "Singel Canal", "Shopping"]
+      ]},
+      { aliases: ["sydney"], places: [
+        ["Sydney Opera House", "Circular Quay", "Landmark"],
+        ["Sydney Harbour Bridge", "The Rocks", "Landmark"],
+        ["Bondi to Coogee coastal walk", "Eastern Suburbs", "Outdoor"],
+        ["Royal Botanic Garden", "Sydney Harbour", "Nature"],
+        ["Taronga Zoo", "Mosman", "Nature"],
+        ["The Rocks historic precinct", "Circular Quay", "History"],
+        ["Manly ferry and beach", "Manly", "Explore"],
+        ["Art Gallery of New South Wales", "The Domain", "Museum"]
+      ]},
+      { aliases: ["istanbul"], places: [
+        ["Hagia Sophia", "Sultanahmet", "History"],
+        ["Topkapi Palace", "Sultanahmet", "Museum"],
+        ["Blue Mosque", "Sultanahmet", "Culture"],
+        ["Grand Bazaar", "Beyazit", "Shopping"],
+        ["Basilica Cistern", "Sultanahmet", "History"],
+        ["Galata Tower", "Beyoglu", "Landmark"],
+        ["Spice Bazaar", "Eminonu", "Food"],
+        ["Bosphorus ferry cruise", "Eminonu", "Explore"]
+      ]},
+      { aliases: ["seoul"], places: [
+        ["Gyeongbokgung Palace", "Jongno-gu", "History"],
+        ["Bukchon Hanok Village", "Jongno-gu", "Culture"],
+        ["N Seoul Tower", "Namsan", "Landmark"],
+        ["Changdeokgung Palace", "Jongno-gu", "History"],
+        ["Gwangjang Market", "Jongno-gu", "Food"],
+        ["National Museum of Korea", "Yongsan", "Museum"],
+        ["Myeongdong", "Jung-gu", "Shopping"],
+        ["Hongdae arts district", "Mapo-gu", "Explore"]
+      ]},
+      { aliases: ["cairo"], places: [
+        ["Pyramids of Giza", "Giza Plateau", "Landmark"],
+        ["Great Sphinx of Giza", "Giza Plateau", "History"],
+        ["Egyptian Museum", "Tahrir Square", "Museum"],
+        ["Khan el-Khalili bazaar", "Islamic Cairo", "Shopping"],
+        ["Citadel of Saladin", "Mokattam Hills", "History"],
+        ["Al-Azhar Park", "Islamic Cairo", "Nature"],
+        ["Coptic Cairo", "Old Cairo", "Culture"],
+        ["Saqqara necropolis", "Day trip south of Cairo", "History"]
+      ]},
+      { aliases: ["cape town"], places: [
+        ["Table Mountain", "Table Mountain National Park", "Outdoor"],
+        ["Robben Island", "Table Bay", "History"],
+        ["V&A Waterfront", "Waterfront", "Shopping"],
+        ["Kirstenbosch National Botanical Garden", "Newlands", "Nature"],
+        ["Bo-Kaap", "City Bowl", "Culture"],
+        ["Cape Point", "Cape Peninsula", "Nature"],
+        ["Boulders Beach", "Simon's Town", "Nature"],
+        ["Zeitz Museum of Contemporary Art Africa", "Waterfront", "Museum"]
+      ]},
+      { aliases: ["san francisco"], places: [
+        ["Golden Gate Bridge", "Presidio", "Landmark"],
+        ["Alcatraz Island", "San Francisco Bay", "History"],
+        ["Fisherman's Wharf", "Northern Waterfront", "Food"],
+        ["Chinatown", "Downtown", "Culture"],
+        ["Ferry Building Marketplace", "Embarcadero", "Food"],
+        ["Painted Ladies", "Alamo Square", "Landmark"],
+        ["Palace of Fine Arts", "Marina District", "Culture"],
+        ["Lands End trail", "Outer Richmond", "Outdoor"]
+      ]},
+      { aliases: ["los angeles"], places: [
+        ["Griffith Observatory", "Griffith Park", "Museum"],
+        ["Getty Center", "Brentwood", "Museum"],
+        ["Santa Monica Pier", "Santa Monica", "Explore"],
+        ["Hollywood Walk of Fame", "Hollywood", "Landmark"],
+        ["The Broad", "Downtown LA", "Museum"],
+        ["Venice Beach boardwalk", "Venice", "Nature"],
+        ["Grand Central Market", "Downtown LA", "Food"],
+        ["Runyon Canyon trail", "Hollywood Hills", "Outdoor"]
+      ]},
+      { aliases: ["vancouver"], places: [
+        ["Stanley Park Seawall", "Stanley Park", "Outdoor"],
+        ["Granville Island Public Market", "False Creek", "Food"],
+        ["Vancouver Art Gallery", "Downtown", "Museum"],
+        ["Capilano Suspension Bridge Park", "North Vancouver", "Nature"],
+        ["Grouse Mountain", "North Vancouver", "Outdoor"],
+        ["Museum of Anthropology", "University of British Columbia", "Museum"],
+        ["English Bay Beach", "West End", "Nature"],
+        ["Gastown", "Downtown Eastside", "Culture"]
+      ]},
+      { aliases: ["venice"], places: [
+        ["St Mark's Basilica", "Piazza San Marco", "Culture"],
+        ["Doge's Palace", "Piazza San Marco", "History"],
+        ["Rialto Bridge and Market", "San Polo", "Food"],
+        ["Grand Canal vaporetto ride", "Grand Canal", "Explore"],
+        ["Peggy Guggenheim Collection", "Dorsoduro", "Museum"],
+        ["Burano island", "Venetian Lagoon", "Explore"],
+        ["Gallerie dell'Accademia", "Dorsoduro", "Museum"],
+        ["San Giorgio Maggiore", "Venetian Lagoon", "Culture"]
+      ]},
+      { aliases: ["prague"], places: [
+        ["Prague Castle", "Hradcany", "History"],
+        ["Charles Bridge", "Mala Strana", "Landmark"],
+        ["Old Town Square", "Old Town", "Culture"],
+        ["Jewish Quarter", "Josefov", "History"],
+        ["Petrin Hill", "Mala Strana", "Nature"],
+        ["National Museum", "New Town", "Museum"],
+        ["Havelska Market", "Old Town", "Shopping"],
+        ["Letna Park", "Holesovice", "Nature"]
+      ]}
+    ];
+    const interestKinds = {
+      "Culture & landmarks": ["Culture", "History", "Landmark", "Museum"],
+      "Nature & outdoors": ["Nature", "Outdoor"],
+      "Food & markets": ["Food", "Market"],
+      History: ["History", "Culture", "Landmark"],
+      Shopping: ["Shopping", "Market"],
+      "Rest & wellness": ["Nature", "Outdoor"]
+    };
     const themeSuggestions = (destination, interests) => {
+      const normalized = ` ${destination.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim()} `;
+      const match = destinationAttractions.find((entry) => entry.aliases.some((alias) => normalized.includes(` ${alias} `)));
+      if (match) {
+        const places = match.places.map(([title, place, kind]) => ({ title, place, kind }));
+        const wantedKinds = new Set(interests.flatMap((interest) => interestKinds[interest] || []));
+        const tailored = places.filter((place) => wantedKinds.has(place.kind));
+        return tailored.length ? tailored : places;
+      }
       const options = interests.length ? interests : ["Local highlights"];
       const suggestions = options.map((interest) => {
-        if (interest.includes("Nature")) return { title: `Spend time outdoors near ${destination}`, kind: "Explore" };
-        if (interest.includes("Food")) return { title: `Try local flavors in ${destination}`, kind: "Food" };
-        if (interest.includes("History")) return { title: `Discover the history of ${destination}`, kind: "Culture" };
-        if (interest.includes("Shopping")) return { title: `Browse local shops and markets in ${destination}`, kind: "Explore" };
-        if (interest.includes("Rest")) return { title: `Leave room to unwind in ${destination}`, kind: "Rest" };
-        if (interest.includes("Culture")) return { title: `Explore a cultural highlight in ${destination}`, kind: "Culture" };
-        return { title: `Choose a local highlight in ${destination}`, kind: "Explore" };
+        if (interest.includes("Nature")) return { title: `Visit a local park or nature area near ${destination}`, place: destination, kind: "Nature" };
+        if (interest.includes("Food")) return { title: `Explore a local food market in ${destination}`, place: destination, kind: "Food" };
+        if (interest.includes("History")) return { title: `Visit a historic site in ${destination}`, place: destination, kind: "History" };
+        if (interest.includes("Shopping")) return { title: `Browse a local market in ${destination}`, place: destination, kind: "Shopping" };
+        if (interest.includes("Rest")) return { title: `Spend a relaxed morning in ${destination}`, place: destination, kind: "Rest" };
+        if (interest.includes("Culture")) return { title: `Visit a cultural landmark in ${destination}`, place: destination, kind: "Culture" };
+        return { title: `Explore a local highlight in ${destination}`, place: destination, kind: "Explore" };
       });
       return suggestions;
     };
@@ -705,36 +1078,52 @@ HTML_PAGE = r"""<!DOCTYPE html>
       const { destination, origin, start, days, travelers, budget, transportation, currency, hotelPreference, foodPreference, ageCategories, interests, notes } = preferences;
       const suggestions = themeSuggestions(destination, interests);
       const activities = [];
+      let suggestionIndex = 0;
+      const add = (date, time, title, place, kind) => activities.push({ date, time, title, place, kind });
+      const addSuggestion = (date, time, note) => {
+        const suggestion = suggestions[suggestionIndex++];
+        if (!suggestion) {
+          add(date, time, `Free time for your own discoveries in ${destination}`, "Choose a nearby option that suits your pace", "Rest");
+          return;
+        }
+        add(date, time, suggestion.title, `${suggestion.place} · ${note}`, suggestion.kind);
+      };
       for (let day = 0; day < days; day += 1) {
         const date = addDaysToIso(start, day);
-        const add = (time, title, place, kind) => activities.push({ date, time, title, place, kind });
         if (days === 1) {
-          add("Flexible", "Arrival and get oriented", `${destination} · confirm arrival details`, "Transport");
-          add("Flexible", planId === "explore" ? suggestions[0].title : `Take an easy first look around ${destination}`, "Optional · fit around your arrival", planId === "explore" ? suggestions[0].kind : "Explore");
-          add("Flexible", "Return journey · confirm schedule", `${destination} to ${origin}`, "Transport");
+          add(date, "Flexible", "Arrival and get oriented", `${destination} · confirm arrival details`, "Transport");
+          addSuggestion(date, planId === "explore" ? "09:00 AM" : "10:00 AM", "adjust for your arrival time");
+          if (planId === "explore") addSuggestion(date, "02:00 PM", "leave time for lunch and local travel");
+          add(date, "Flexible", "Return journey · confirm schedule", `${destination} to ${origin}`, "Transport");
         } else if (day === 0) {
-          add("Flexible", "Arrive, settle in, and get oriented", `${destination} · allow time for check-in`, "Transport");
-          if (planId === "explore") add("Flexible", suggestions[0].title, "Optional · fit around your arrival", suggestions[0].kind);
+          add(date, "Flexible", "Arrive, settle in, and get oriented", `${destination} · allow time for check-in`, "Transport");
+          if (planId === "explore") addSuggestion(date, "03:00 PM", "optional if your arrival time allows");
         } else if (day === days - 1) {
-          add("Morning", planId === "explore" ? suggestions[(day - 1) % suggestions.length].title : `Enjoy a relaxed final morning in ${destination}`, "Keep plans flexible before departure", planId === "explore" ? suggestions[(day - 1) % suggestions.length].kind : "Rest");
-          add("Flexible", "Return journey · confirm schedule", `${destination} to ${origin}`, "Transport");
+          addSuggestion(date, "09:00 AM", "optional; confirm your departure time");
+          add(date, "Flexible", "Return journey · confirm schedule", `${destination} to ${origin}`, "Transport");
         } else {
-          const first = suggestions[(day - 1) % suggestions.length];
-          add("Morning", first.title, `${destination} · check local options and opening times`, first.kind);
+          addSuggestion(date, "09:00 AM", "check opening hours before you go");
           if (planId === "explore") {
-            const second = suggestions[day % suggestions.length];
-            add("Afternoon", second.title, `${destination} · allow time to travel between activities`, second.kind);
+            addSuggestion(date, "02:00 PM", "leave time for lunch and local travel");
           } else {
-            add("Afternoon", `Free time for a meal, rest, or your own discoveries in ${destination}`, "Keep this part of the day flexible", "Rest");
+            add(date, "02:00 PM", "Free time for a meal, rest, or your own discoveries", `${destination} · keep this part of the day flexible`, "Rest");
           }
         }
       }
       return {
         id: planId,
         title: planId === "gentle" ? "A gentler pace" : "Explore a little more",
-        summary: planId === "gentle"
-          ? "One suggested highlight on full days, with open space for rest and spontaneous discoveries."
-          : "More suggested activities on full days, while keeping arrival and return plans flexible.",
+        summary: days === 1
+          ? (planId === "gentle"
+            ? "One suggested place at 10:00 AM, with arrival and return kept flexible."
+            : "Two suggested places at 9:00 AM and 2:00 PM; adjust around your travel times.")
+          : days === 2
+            ? (planId === "gentle"
+              ? "One optional place at 9:00 AM before departure; arrival day stays open."
+              : "Optional stops at 3:00 PM on arrival day and 9:00 AM before departure.")
+            : planId === "gentle"
+              ? "One suggested place at 9:00 AM on sightseeing days, with afternoons open for rest and discoveries."
+              : "Two suggested places at 9:00 AM and 2:00 PM on full days, with travel time between stops.",
         activities,
         trip: {
           origin, destination, start, end: addDaysToIso(start, days - 1), days, travelers, budget,
@@ -750,7 +1139,9 @@ HTML_PAGE = r"""<!DOCTYPE html>
         for (let index = 0; index < plan.trip.days; index += 1) {
           if (index >= 5) break;
           const date = addDaysToIso(plan.trip.start, index);
-          const items = plan.activities.filter((item) => item.date === date).map((item) => item.title);
+          const items = plan.activities.filter((item) => item.date === date).map((item) => (
+            item.time === "Flexible" ? item.title : `${item.time} ${item.title}`
+          ));
           days.push(`<div class="plan-day"><strong>Day ${index + 1} · ${safe(formatDate(date))}</strong><span>${items.map(safe).join(" · ")}</span></div>`);
         }
         if (plan.trip.days > 5) days.push(`<div class="plan-day"><span>Plus ${plan.trip.days - 5} more days in your saved itinerary.</span></div>`);
@@ -765,7 +1156,16 @@ HTML_PAGE = r"""<!DOCTYPE html>
       if (match[3]) hour = (hour % 12) + (match[3].toUpperCase() === "PM" ? 12 : 0);
       return hour * 60 + Number(match[2]);
     };
-    const compareActivityTime = (first, second) => timeValue(first.time) - timeValue(second.time);
+    const compareActivityTime = (first, second) => {
+      const firstFlexible = first.time === "Flexible";
+      const secondFlexible = second.time === "Flexible";
+      const firstReturn = first.title.startsWith("Return journey");
+      const secondReturn = second.title.startsWith("Return journey");
+      if (firstFlexible && secondFlexible) return Number(firstReturn) - Number(secondReturn);
+      if (firstFlexible) return firstReturn ? 1 : -1;
+      if (secondFlexible) return secondReturn ? -1 : 1;
+      return timeValue(first.time) - timeValue(second.time);
+    };
     const tripDays = () => {
       const dates = [];
       const start = localDate(data.trip.start);
