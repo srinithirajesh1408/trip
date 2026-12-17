@@ -2,6 +2,10 @@
 
 A hosted trip planner with private, account-owned plans.
 
+Visitors arrive at a responsive Wayfarer landing page with an itinerary preview
+and clear paths to create an account or sign in. The public page introduces the
+planner; each traveler's saved itinerary remains private to their own account.
+
 ## Run locally
 
 Run `python trip.py`. Wayfarer opens in Chrome at `http://127.0.0.1:8000`.

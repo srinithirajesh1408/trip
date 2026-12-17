@@ -72,9 +72,78 @@ HTML_PAGE = r"""<!DOCTYPE html>
     button, input, select { font: inherit; }
     button { cursor: pointer; }
     :focus-visible { outline: 3px solid rgba(47,102,84,.55); outline-offset: 2px; }
+    .landing-screen { min-height: 100vh; overflow: hidden; background: #f7f8f4; }
+    body.landing-mode .landing-screen { display: block; }
+    body.landing-mode .auth-screen, body.landing-mode .setup-screen, body.landing-mode .app { display: none; }
+    .landing-nav { width: min(100% - 48px, 1220px); min-height: 82px; display: flex; align-items: center; justify-content: space-between; gap: 24px; margin: 0 auto; border-bottom: 1px solid rgba(43,72,57,.09); }
+    .landing-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font: 800 20px "Manrope", sans-serif; letter-spacing: -.8px; text-decoration: none; }
+    .landing-brand .brand-mark { width: 34px; height: 34px; }
+    .landing-nav-links { display: flex; align-items: center; gap: 29px; }
+    .landing-nav-links a { color: #647169; font-size: 12px; font-weight: 600; text-decoration: none; }
+    .landing-nav-links a:hover { color: var(--green); }
+    .landing-nav-actions { display: flex; align-items: center; gap: 15px; }
+    .landing-signin { padding: 8px 0; border: 0; color: #526259; background: transparent; font-size: 12px; font-weight: 700; }
+    .landing-hero { width: min(100% - 48px, 1220px); min-height: 590px; display: grid; grid-template-columns: minmax(0, .92fr) minmax(460px, 1.08fr); align-items: center; gap: clamp(32px, 6vw, 82px); padding: 54px 0 72px; margin: 0 auto; }
+    .landing-copy { position: relative; z-index: 1; }
+    .landing-eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; margin-bottom: 22px; border: 1px solid #dfe9df; border-radius: 30px; color: #52705c; background: #fff; font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+    .landing-eyebrow::before { width: 7px; height: 7px; content: ""; border-radius: 50%; background: #81a386; box-shadow: 0 0 0 4px #edf4ed; }
+    .landing-copy h1 { max-width: 610px; margin: 0 0 17px; font: 700 clamp(42px, 5.3vw, 68px)/1.07 "Manrope", sans-serif; letter-spacing: -3.4px; }
+    .landing-copy h1 span { color: #66836d; }
+    .landing-copy > p { max-width: 500px; margin: 0; color: #758078; font-size: 15px; line-height: 1.8; }
+    .landing-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 15px; margin-top: 29px; }
+    .landing-actions .button { min-height: 48px; padding: 0 19px; font-size: 12px; }
+    .landing-text-link { color: #637168; font-size: 11px; font-weight: 600; text-decoration: none; }
+    .landing-text-link:hover { color: var(--green); text-decoration: underline; }
+    .landing-note { display: flex; align-items: center; gap: 9px; margin-top: 26px; color: #89938c; font-size: 10px; }
+    .landing-note span { color: #66836d; font-size: 13px; }
+    .landing-art { position: relative; min-height: 450px; isolation: isolate; }
+    .landing-art::before { position: absolute; inset: 20px 6px 12px 26px; z-index: -2; content: ""; border-radius: 48% 52% 38% 42% / 39% 37% 63% 61%; background: linear-gradient(145deg, #f3ded6 0%, #e9e9d8 44%, #d9e8df 100%); transform: rotate(-3deg); }
+    .landing-art::after { position: absolute; top: 3px; right: 0; z-index: -1; width: 112px; height: 112px; content: ""; border-radius: 50%; background: #f5e9c9; opacity: .8; }
+    .landing-landscape { position: absolute; inset: 15px 0 0 17px; width: calc(100% - 17px); height: calc(100% - 15px); }
+    .landing-trip-card { position: absolute; right: -9px; bottom: 31px; width: min(310px, 76%); padding: 19px 20px 16px; border: 1px solid rgba(232,237,230,.9); border-radius: 15px; background: rgba(255,255,255,.94); box-shadow: 0 18px 48px rgba(44,68,53,.13); backdrop-filter: blur(12px); }
+    .landing-trip-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 13px; border-bottom: 1px solid #edf0ec; }
+    .landing-trip-top span { color: #859087; font-size: 9px; font-weight: 700; letter-spacing: .09em; }
+    .landing-trip-top strong { color: #4a7659; font-size: 9px; }
+    .landing-trip-card h2 { margin: 13px 0 2px; font: 700 18px "Manrope", sans-serif; letter-spacing: -.5px; }
+    .landing-trip-card > p { margin: 0 0 13px; color: #8a948c; font-size: 10px; }
+    .landing-stop { display: grid; grid-template-columns: 48px 15px 1fr; gap: 7px; align-items: start; min-height: 36px; }
+    .landing-stop time { padding-top: 2px; color: #7d8980; font-size: 9px; }
+    .landing-stop i { position: relative; width: 9px; height: 9px; margin-top: 2px; border: 2px solid #81a386; border-radius: 50%; background: white; }
+    .landing-stop:not(:last-child) i::after { position: absolute; top: 7px; left: 1px; width: 1px; height: 24px; content: ""; background: #dce7dc; }
+    .landing-stop strong { color: #526158; font-size: 9px; font-weight: 600; }
+    .landing-trust { display: flex; align-items: center; justify-content: center; gap: clamp(18px, 5vw, 63px); flex-wrap: wrap; padding: 20px 24px; border-top: 1px solid rgba(43,72,57,.08); border-bottom: 1px solid rgba(43,72,57,.08); color: #77837a; background: rgba(255,255,255,.55); font-size: 10px; font-weight: 600; }
+    .landing-trust span { display: inline-flex; align-items: center; gap: 8px; }
+    .landing-trust b { color: #66836d; font-size: 14px; }
+    .landing-section { padding: 83px 24px; }
+    .landing-section-inner { width: min(100%, 1120px); margin: 0 auto; }
+    .landing-section-heading { max-width: 650px; margin: 0 auto 37px; text-align: center; }
+    .landing-section-heading > span { color: #68816d; font-size: 10px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+    .landing-section-heading h2 { margin: 11px 0 10px; font: 700 clamp(27px, 3.3vw, 39px)/1.2 "Manrope", sans-serif; letter-spacing: -1.3px; }
+    .landing-section-heading p { margin: 0; color: #7a857d; font-size: 13px; line-height: 1.7; }
+    .landing-steps { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 17px; }
+    .landing-step { min-height: 192px; padding: 23px; border: 1px solid #e9eee8; border-radius: 13px; background: #fff; }
+    .landing-step-icon { width: 39px; height: 39px; display: grid; place-items: center; margin-bottom: 22px; border-radius: 11px; color: #56775f; background: #eef4ed; font-size: 17px; }
+    .landing-step:nth-child(2) .landing-step-icon { color: #9b765b; background: #f7efe6; }
+    .landing-step:nth-child(3) .landing-step-icon { color: #667b93; background: #edf1f6; }
+    .landing-step h3 { margin: 0 0 7px; font: 700 14px "Manrope", sans-serif; }
+    .landing-step p { max-width: 300px; margin: 0; color: #7d8880; font-size: 11px; line-height: 1.7; }
+    .landing-feature-section { padding-top: 12px; }
+    .landing-features { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .landing-feature { display: flex; align-items: flex-start; gap: 14px; padding: 19px; border-radius: 11px; background: #fff; }
+    .landing-feature-check { width: 22px; height: 22px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 50%; color: #52705c; background: #edf4ed; font-size: 11px; }
+    .landing-feature strong { display: block; margin-bottom: 4px; font-size: 12px; }
+    .landing-feature p { margin: 0; color: #7d8880; font-size: 10px; line-height: 1.6; }
+    .landing-cta { padding: 55px 24px; background: linear-gradient(120deg, #eaf1e9, #f4ede3); }
+    .landing-cta-inner { width: min(100%, 1060px); display: flex; align-items: center; justify-content: space-between; gap: 24px; margin: 0 auto; }
+    .landing-cta h2 { margin: 0 0 7px; font: 700 clamp(25px, 3.2vw, 36px) "Manrope", sans-serif; letter-spacing: -1.2px; }
+    .landing-cta p { margin: 0; color: #718078; font-size: 12px; }
+    .landing-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 23px max(24px, calc((100% - 1170px) / 2)); color: #89938c; font-size: 10px; }
+    .landing-footer a { color: #66786b; text-decoration: none; }
+    .landing-footer a:hover { text-decoration: underline; }
     .auth-screen { min-height: 100vh; display: none; place-items: center; padding: 22px; background: radial-gradient(ellipse at 70% 8%, #e8efe7 0, transparent 38%), var(--canvas); }
     body.auth-mode .auth-screen { display: grid; }
     body.auth-mode .app { display: none; }
+    body.auth-mode .landing-screen { display: none; }
     .auth-card { width: min(100%, 410px); padding: 30px; border: 1px solid #edf0ec; border-radius: 17px; background: white; box-shadow: var(--shadow); }
     .auth-card .brand { margin: 0 0 27px; padding: 0; }
     .auth-card h1 { font-size: 25px; }
@@ -313,6 +382,23 @@ HTML_PAGE = r"""<!DOCTYPE html>
       .stat-note { display: none; }
     }
     @media (max-width: 720px) {
+      .landing-nav { width: calc(100% - 36px); min-height: 70px; }
+      .landing-nav-links { display: none; }
+      .landing-nav-actions { gap: 11px; }
+      .landing-nav .button { min-height: 35px; padding: 0 10px; font-size: 10px; }
+      .landing-hero { width: calc(100% - 36px); min-height: auto; grid-template-columns: 1fr; gap: 22px; padding: 56px 0 48px; }
+      .landing-copy h1 { max-width: 590px; font-size: clamp(42px, 10vw, 61px); letter-spacing: -2.6px; }
+      .landing-copy > p { font-size: 13px; }
+      .landing-art { min-height: 390px; margin: 0 auto; width: min(100%, 560px); }
+      .landing-trip-card { right: 0; bottom: 18px; }
+      .landing-section { padding: 61px 18px; }
+      .landing-steps { grid-template-columns: 1fr; }
+      .landing-step { min-height: 0; }
+      .landing-step-icon { margin-bottom: 14px; }
+      .landing-feature-section { padding-top: 0; }
+      .landing-features { grid-template-columns: 1fr; }
+      .landing-cta-inner { align-items: flex-start; flex-direction: column; }
+      .landing-footer { flex-wrap: wrap; }
       .app { display: block; padding-bottom: 68px; }
       .sidebar { position: fixed; z-index: 4; right: 0; bottom: 0; left: 0; width: 100%; height: 62px; padding: 5px 12px; border-top: 1px solid var(--line); border-right: 0; }
       .brand, .nav-label, .side-bottom { display: none; }
@@ -345,6 +431,19 @@ HTML_PAGE = r"""<!DOCTYPE html>
       .setup-grid, .plan-cards { grid-template-columns: 1fr; }
     }
     @media (max-width: 430px) {
+      .landing-nav { width: calc(100% - 28px); }
+      .landing-brand { font-size: 17px; }
+      .landing-brand .brand-mark { width: 30px; height: 30px; }
+      .landing-nav-actions { gap: 8px; }
+      .landing-signin { font-size: 10px; }
+      .landing-hero { width: calc(100% - 32px); padding-top: 42px; }
+      .landing-copy h1 { font-size: 42px; }
+      .landing-actions { align-items: flex-start; flex-direction: column; }
+      .landing-art { min-height: 320px; }
+      .landing-trip-card { width: min(300px, 88%); right: -2px; bottom: 10px; padding: 15px; }
+      .landing-stop { grid-template-columns: 43px 13px 1fr; }
+      .landing-trust { justify-content: flex-start; gap: 14px 22px; font-size: 9px; }
+      .landing-footer { padding-right: 16px; padding-left: 16px; }
       .today { display: none; }
       .hero { min-height: 210px; padding: 20px; }
       .hero-footer { gap: 10px; }
@@ -369,7 +468,104 @@ HTML_PAGE = r"""<!DOCTYPE html>
     }
   </style>
 </head>
-<body class="auth-mode">
+<body class="landing-mode">
+  <section class="landing-screen" id="landing-screen">
+    <header class="landing-nav">
+      <a class="landing-brand" href="/" aria-label="Wayfarer home"><span class="brand-mark">↗</span> wayfarer</a>
+      <nav class="landing-nav-links" aria-label="Main navigation">
+        <a href="#how-it-works">How it works</a>
+        <a href="#features">What you can plan</a>
+      </nav>
+      <div class="landing-nav-actions">
+        <button class="landing-signin" type="button" data-auth-action="signin">Sign in</button>
+        <button class="button button-primary button-small" type="button" data-auth-action="register">Start planning</button>
+      </div>
+    </header>
+    <main>
+      <section class="landing-hero" aria-labelledby="landing-title">
+        <div class="landing-copy">
+          <span class="landing-eyebrow">A little more wonder in every getaway</span>
+          <h1 id="landing-title">Your next trip, <span>beautifully</span> thought through.</h1>
+          <p>Turn the places you dream about into a day-by-day plan—with named spots to visit, suggested times, and room for your own pace.</p>
+          <div class="landing-actions">
+            <button class="button button-primary" type="button" data-auth-action="register">Plan your first trip <span aria-hidden="true">→</span></button>
+            <a class="landing-text-link" href="#how-it-works">See how it works <span aria-hidden="true">↓</span></a>
+          </div>
+          <div class="landing-note"><span aria-hidden="true">✦</span> Your itinerary stays private to your account.</div>
+        </div>
+        <div class="landing-art" aria-label="A sample Kyoto itinerary beside a soft pastel landscape">
+          <svg class="landing-landscape" viewBox="0 0 640 460" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <circle cx="460" cy="106" r="52" fill="#F6E8C9"/>
+            <path d="M0 248C91 202 154 235 220 205C298 169 339 209 405 177C482 140 563 180 640 138V460H0V248Z" fill="#C5D8CC"/>
+            <path d="M0 282C91 231 165 274 252 231C336 190 405 242 467 212C540 177 590 212 640 185V460H0V282Z" fill="#94B19A"/>
+            <path d="M0 326C85 289 161 310 242 285C325 260 400 302 476 274C539 251 585 266 640 244V460H0V326Z" fill="#78957D"/>
+            <path d="M0 363C92 338 170 350 257 325C350 299 433 342 509 315C572 293 607 310 640 296V460H0V363Z" fill="#66816D"/>
+            <path d="M166 300H235V386H166V300Z" fill="#D9BCA5"/>
+            <path d="M154 294L200 264L247 294H154Z" fill="#8A6556"/>
+            <path d="M177 275L200 250L224 275H177Z" fill="#A87965"/>
+            <path d="M185 328H198V351H185V328Z" fill="#8A6556"/>
+            <path d="M205 328H218V351H205V328Z" fill="#8A6556"/>
+            <path d="M189 368V386" stroke="#8A6556" stroke-width="4"/>
+            <path d="M86 350C99 332 118 332 131 350V390H86V350Z" fill="#496C55"/>
+            <path d="M75 354C83 335 105 326 130 339C141 345 148 360 150 371H75V354Z" fill="#587A60"/>
+            <path d="M524 296C538 271 559 270 575 294V350H524V296Z" fill="#54745C"/>
+            <path d="M510 304C522 279 545 267 568 282C583 291 590 306 594 321H510V304Z" fill="#69866C"/>
+            <path d="M0 407C122 382 211 418 323 393C441 366 527 407 640 376V460H0V407Z" fill="#526F59"/>
+            <path d="M0 430C135 410 219 442 346 416C455 393 546 426 640 400" stroke="#E7E4D2" stroke-opacity=".6" stroke-width="3"/>
+            <path d="M60 224C117 206 151 208 192 221M373 153C426 136 470 142 516 157" stroke="#fff" stroke-opacity=".42" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <article class="landing-trip-card">
+            <div class="landing-trip-top"><span>A SAMPLE DAY IN KYOTO</span><strong>DAY 2</strong></div>
+            <h2>Kyoto, Japan</h2>
+            <p>A thoughtful rhythm, with time to explore</p>
+            <div class="landing-stop"><time>9:00 AM</time><i aria-hidden="true"></i><strong>Fushimi Inari Shrine</strong></div>
+            <div class="landing-stop"><time>12:30 PM</time><i aria-hidden="true"></i><strong>Lunch near Nishiki Market</strong></div>
+            <div class="landing-stop"><time>3:00 PM</time><i aria-hidden="true"></i><strong>Wander through Gion</strong></div>
+          </article>
+        </div>
+      </section>
+      <div class="landing-trust" aria-label="Wayfarer highlights">
+        <span><b aria-hidden="true">✓</b> Place-by-place itineraries</span>
+        <span><b aria-hidden="true">◷</b> Suggested daily timing</span>
+        <span><b aria-hidden="true">♡</b> Plans saved to your account</span>
+      </div>
+      <section class="landing-section" id="how-it-works" aria-labelledby="how-title">
+        <div class="landing-section-inner">
+          <div class="landing-section-heading">
+            <span>From daydream to departure</span>
+            <h2 id="how-title">A calmer way to plan the good stuff.</h2>
+            <p>Start with the details that matter to your group. Wayfarer turns them into a useful first draft you can make your own.</p>
+          </div>
+          <div class="landing-steps">
+            <article class="landing-step"><div class="landing-step-icon" aria-hidden="true">⌖</div><h3>Tell us what you have in mind</h3><p>Choose your destination, dates, group size, interests, and the kind of trip you want.</p></article>
+            <article class="landing-step"><div class="landing-step-icon" aria-hidden="true">✦</div><h3>Explore two travel rhythms</h3><p>Compare a gentler outline with a fuller one, including suggested places and times for each day.</p></article>
+            <article class="landing-step"><div class="landing-step-icon" aria-hidden="true">↗</div><h3>Make it yours</h3><p>Save your choice, adjust the itinerary, and keep trip details together in your private account.</p></article>
+          </div>
+        </div>
+      </section>
+      <section class="landing-section landing-feature-section" id="features" aria-labelledby="features-title">
+        <div class="landing-section-inner">
+          <div class="landing-section-heading">
+            <span>Everything in its place</span>
+            <h2 id="features-title">A helpful travel companion, from first idea to final list.</h2>
+          </div>
+          <div class="landing-features">
+            <article class="landing-feature"><span class="landing-feature-check" aria-hidden="true">✓</span><div><strong>Know what each day holds</strong><p>See named places to visit, suggested start times, and map and photo links.</p></div></article>
+            <article class="landing-feature"><span class="landing-feature-check" aria-hidden="true">✓</span><div><strong>Keep the practical details close</strong><p>Track travel notes, stays, meals, packing, and your trip budget in one place.</p></div></article>
+            <article class="landing-feature"><span class="landing-feature-check" aria-hidden="true">✓</span><div><strong>Travel at your own pace</strong><p>Choose a lighter or fuller outline, then edit stops and timing as plans take shape.</p></div></article>
+            <article class="landing-feature"><span class="landing-feature-check" aria-hidden="true">✓</span><div><strong>Plan with a little peace of mind</strong><p>Your itinerary belongs to your account. Suggestions are a starting point, not live bookings.</p></div></article>
+          </div>
+        </div>
+      </section>
+      <section class="landing-cta" aria-labelledby="landing-cta-title">
+        <div class="landing-cta-inner">
+          <div><h2 id="landing-cta-title">Your next story starts here.</h2><p>Bring your trip ideas together and start shaping the days ahead.</p></div>
+          <button class="button button-primary" type="button" data-auth-action="register">Start planning for free <span aria-hidden="true">→</span></button>
+        </div>
+      </section>
+    </main>
+    <footer class="landing-footer"><span>© Wayfarer · Thoughtful plans for wherever you’re going.</span><button class="landing-signin" type="button" data-auth-action="signin">Already have an account? Sign in</button></footer>
+  </section>
   <section class="auth-screen" id="auth-screen">
     <div class="auth-card">
       <div class="brand"><span class="brand-mark">↗</span> wayfarer</div>
@@ -1402,14 +1598,24 @@ HTML_PAGE = r"""<!DOCTYPE html>
         clearInterval(reminderTimer);
         reminderTimer = null;
       }
-      document.body.classList.remove("setup-mode");
+      document.body.classList.remove("setup-mode", "landing-mode");
       document.body.classList.add("auth-mode");
       document.body.dataset.placeTheme = "world";
       $("#auth-error").textContent = message;
       $("#auth-error").hidden = !message;
     };
+    const showLanding = () => {
+      if (reminderTimer) {
+        clearInterval(reminderTimer);
+        reminderTimer = null;
+      }
+      document.body.classList.remove("setup-mode", "auth-mode");
+      document.body.classList.add("landing-mode");
+      document.body.dataset.placeTheme = "world";
+      $("#auth-error").hidden = true;
+    };
     const showOnboarding = () => {
-      document.body.classList.remove("auth-mode");
+      document.body.classList.remove("auth-mode", "landing-mode");
       document.body.classList.add("setup-mode");
       document.body.dataset.placeTheme = "world";
       $("#setup-details").hidden = false;
@@ -1417,7 +1623,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     };
     const setPlannerIdentity = (user) => {
       currentUser = user;
-      document.body.classList.remove("auth-mode", "setup-mode");
+      document.body.classList.remove("auth-mode", "setup-mode", "landing-mode");
       $("#profile-email").textContent = user.email;
       $("#profile-mode").textContent = "Private trip";
       $("#profile-avatar").textContent = user.email.slice(0, 1).toUpperCase();
@@ -1429,7 +1635,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     const loadPrivateTrip = async () => {
       const session = await api("/api/auth/me");
       if (!session.authenticated) {
-        showAuth();
+        showLanding();
         return;
       }
       lastRevision = String(session.updated_at || "0");
@@ -1476,6 +1682,12 @@ HTML_PAGE = r"""<!DOCTYPE html>
       $("#auth-password").autocomplete = register ? "new-password" : "current-password";
       $("#auth-switch").textContent = register ? "Already have an account? Sign in" : "New here? Create an account";
       $("#auth-error").hidden = true;
+    };
+    const openAuth = (register) => {
+      setAuthMode(register);
+      document.body.classList.remove("landing-mode", "setup-mode");
+      document.body.classList.add("auth-mode");
+      window.scrollTo({ top: 0, behavior: "smooth" });
     };
     const setView = (name) => {
       $$(".trip-view").forEach((view) => view.classList.toggle("active", view.id === `${name}-view`));
@@ -1676,6 +1888,10 @@ HTML_PAGE = r"""<!DOCTYPE html>
       if (button) askTripAssistant(button.dataset.prompt);
     });
     $("#auth-switch").addEventListener("click", () => setAuthMode(!registerMode));
+    $("#landing-screen").addEventListener("click", (event) => {
+      const action = event.target.closest("[data-auth-action]");
+      if (action) openAuth(action.dataset.authAction === "register");
+    });
     $("#enable-reminders").addEventListener("click", () => {
       enableBrowserReminders().catch((error) => {
         console.error("Could not enable browser reminders:", error);
@@ -1765,7 +1981,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         await api("/api/auth/logout", "POST", {});
         if (syncTimer) clearInterval(syncTimer);
         currentUser = null;
-        showAuth();
+        showLanding();
       } catch (error) {
         showToast(`Could not sign out: ${error.message}`);
       }
